@@ -49,7 +49,7 @@ Sublite is built with **WXT + Preact** (~271 KB total bundle, zero heavy UI or c
 | **Apple Safari** | ⏳ Not bundled yet | — | Requires separate Xcode Web Extension packaging |
 
 ```bash
-git clone https://github.com/<your-username>/Sublite.git
+git clone https://github.com/Adobiz/Sublite.git
 cd Sublite
 pnpm install
 pnpm zip:all        # Builds chrome / edge / firefox / sources zip packages in .output/
