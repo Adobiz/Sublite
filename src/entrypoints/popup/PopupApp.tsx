@@ -374,7 +374,7 @@ export function PopupApp() {
           <SubliteLogo size={20} />
           <span class="pop-title">Sublite</span>
         </div>
-        <span class="pop-version">v0.1.0 · BYOK</span>
+        <span class="pop-version">v{chrome.runtime.getManifest().version} · BYOK</span>
       </div>
 
       <div class="pop-tabs">

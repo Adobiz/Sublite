@@ -1694,3 +1694,31 @@ body {
   color: var(--md-on-primary);
   box-shadow: 0 6px 20px -2px color-mix(in srgb, var(--md-primary) 45%, rgba(0, 0, 0, 0.35));
 }
+
+.sl-md, .sl-qa-msg {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sl-math {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  vertical-align: middle;
+  white-space: pre;
+  font-size: 1.08em;
+}
+
+.sl-math-block, .sl-md .sl-code-block {
+  display: block;
+  margin: 6px 0;
+  padding: 6px 4px;
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.sl-math-block .katex {
+  display: block;
+  min-width: max-content;
+}

@@ -19,21 +19,24 @@ function findMountTarget(
       ),
     );
 
-    // Preferred: directly below UP author card and directly above the Danmaku box.
-    // Wait until Bilibili's player controls are mounted (guaranteeing Vue 3 SSR hydration
-    // has finished) before inserting into .right-container-inner so web fullscreen never breaks.
-    const danmakuSelectors = ['#danmukuBox', '.danmaku-box'];
-    for (const sel of danmakuSelectors) {
-      const el = document.querySelector<HTMLElement>(sel);
-      if (el && (allowFallback || playerReady)) {
-        return { element: el, append: 'before' };
-      }
+    // On multi-part pages #danmukuBox lives inside the playlist's measured
+    // header. Keep the panel outside that subtree, including during hydration.
+    if (!allowFallback && !playerReady) return null;
+    const playlistHeader = document.querySelector<HTMLElement>(
+      '.right-container-inner > .video-pod-above-modules',
+    );
+    if (playlistHeader) return { element: playlistHeader, append: 'before' };
+
+    const danmaku = document.querySelector<HTMLElement>('#danmukuBox, .danmaku-box');
+    if (danmaku) {
+      const anchor = danmaku.closest<HTMLElement>('.video-pod-above-modules, .video-pod') ?? danmaku;
+      return { element: anchor, append: 'before' };
     }
 
     const upInfoSelectors = ['.up-panel-container', '#v_upinfo', '.up-info-container'];
     for (const sel of upInfoSelectors) {
       const el = document.querySelector<HTMLElement>(sel);
-      if (el && (allowFallback || playerReady)) {
+      if (el) {
         return { element: el, append: 'after' };
       }
     }
@@ -138,7 +141,7 @@ export default defineContentScript({
       currentKey = null;
     };
 
-    const syncForLocation = async () => {
+    const syncForLocation = async (): Promise<void> => {
       const href = window.location.href;
       const platform = detectPlatform(href);
       const videoKey = getVideoKeyFromUrl(href);
@@ -177,8 +180,7 @@ export default defineContentScript({
       }
 
       const layout: 'inline' | 'overlay' = target ? 'inline' : 'overlay';
-      currentKey = videoKey;
-      ui = await createShadowRootUi(ctx, {
+      const nextUi = await createShadowRootUi(ctx, {
         name: 'sublite-panel',
         position: layout,
         anchor: target ? target.element : document.body,
@@ -200,19 +202,25 @@ export default defineContentScript({
           mountedContainer = null;
         },
       });
+      // Loading shadow CSS is asynchronous. Discard superseded mounts.
+      if (ctx.isInvalid || seq !== syncSeq) return;
+      if (getVideoKeyFromUrl(location.href) !== videoKey || (target && !target.element.isConnected)) {
+        mountingKey = null;
+        return syncForLocation();
+      }
+      currentKey = videoKey;
+      ui = nextUi;
       ui.mount();
       mountingKey = null;
     };
 
-    // Initial mount (completely idle: mounts collapsed bar only, zero network calls)
-    await syncForLocation();
-
-    // React to SPA navigation on Bilibili & YouTube cleanly
+    // Watch before awaiting the initial mount so a quick episode switch is not missed.
     ctx.addEventListener(window, 'wxt:locationchange', () => {
       void syncForLocation();
     });
     ctx.addEventListener(window, 'yt-navigate-finish', () => {
       void syncForLocation();
     });
+    await syncForLocation();
   },
 });

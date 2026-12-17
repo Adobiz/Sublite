@@ -2,9 +2,9 @@
 
 [![Sublite Banner][image-banner]][website]
 
-轻量、极速、无冗余的开源视频字幕浏览器扩展，专为 **Bilibili** 与 **YouTube** 打造。<br/>
-有原生字幕秒开；遇到无字幕视频，一键提取纯音轨接入云端 / 本地语音识别 (ASR) 兜底，无缝衔接上下文精校、流式 AI 总结与追问。<br/>
-零闲置开销、零账号绑定、BYOK 本地隐私优先，让你在浏览器里安静高效地消化每一个长视频。
+**像查阅文档一样看视频。**<br/>
+在 **Bilibili** 和 **YouTube** 搜索字幕，点击时间戳回到原片。<br/>
+没有字幕时，可以用语音识别生成文字，再让 AI 整理重点、回答问题、写出推导过程。
 
 [![简体中文][chinese-shield]](./README.md) [![English][english-shield]](./README.en.md)
 
@@ -30,11 +30,13 @@
 
 - [👋🏻 快速开始与浏览器支持](#-快速开始与浏览器支持)
   - [下载](#下载)
+  - [安装与更新](#安装与更新)
   - [本地构建与一键四包打包](#本地构建与一键四包打包)
 - [✨ 核心功能](#-核心功能)
   - [🎬 原生字幕秒开 & 无字幕 ASR 无缝兜底](#-原生字幕秒开--无字幕-asr-无缝兜底)
   - [✨ 上下文术语精校](#-上下文术语精校)
   - [🤖 流式 AI 总结与视频追问](#-流式-ai-总结与视频追问)
+  - [数学公式与代码块](#数学公式与代码块)
   - [🎛️ 多方案保存 & 顶栏一键多选切换](#️-多方案保存--顶栏一键多选切换)
   - [📊 品牌配色用量可视化图表](#-品牌配色用量可视化图表)
   - [🎨 极简性能 / Material You (MD3) 双风格](#-极简性能--material-you-md3-双风格)
@@ -51,7 +53,9 @@
 
 ## 👋🏻 快速开始与浏览器支持
 
-**Sublite** 诞生于一个很朴素的需求：市面上大多数视频 AI 扩展越来越臃肿（数 MB 包体、悬浮球、强登录、后台吃内存），而遇到没有字幕的视频又直接“哑火”。Sublite 坚持**开销小、占用小、启动快、不花哨、就是好用**——全量打包仅 **~271 KB**，页面默认休眠零请求，点击展开才按需工作。
+打开视频页的「字幕列表」即可阅读已有字幕，无需 API Key。要转写音频或使用 AI 总结，请点击工具栏中的 Sublite 图标，配置对应服务。选择云端服务时，音频或文本会发送给你选定的服务商。
+
+> **v0.2.0 更新** · 总结和追问支持[数学公式](#数学公式与代码块)。本版还调整了 B 站分 P 视频的面板位置，并修复了 Chrome 安装时提示 `content.js` 编码无效的问题。
 
 ### 下载
 
@@ -62,7 +66,13 @@
 | Firefox | [![Firefox Version][firefox-version-shield]][release-link] | [GitHub Releases][release-link]（Firefox 128+ MV3） |
 | Sources | [![Sources Version][sources-version-shield]][release-link] | [GitHub Releases][release-link]（完整源码审查归档） |
 
-> 注：解压下载的 ZIP 后，在浏览器扩展页（`chrome://extensions` / `edge://extensions` / `about:debugging`）开启开发者模式加载即可使用；Safari 暂未内置独立安装包。
+### 安装与更新
+
+在 [GitHub Releases][release-link] 的 **Assets** 中选择以 `-chrome.zip`、`-edge.zip` 或 `-firefox.zip` 结尾的文件并解压。浏览器安装包约 173 KB，解压后约 536 KB。`-sources.zip` 供开发者自行构建。暂未提供 Safari 安装包。
+
+- **Chrome / Edge 首次安装** — 打开 `chrome://extensions` 或 `edge://extensions`，开启开发者模式，点击「加载已解压的扩展程序」，选择包含 `manifest.json` 的目录。
+- **Chrome / Edge 更新** — 将新版文件覆盖到原安装目录，在扩展管理页重新加载 Sublite，再刷新已打开的视频页。
+- **Firefox 128+** — 打开 `about:debugging#/runtime/this-firefox`，点击「临时载入附加组件」，选择 `manifest.json`。重启浏览器后需要重新载入。
 
 ### 本地构建与一键四包打包
 
@@ -83,7 +93,7 @@ pnpm zip:all
 ```
 
 > [!IMPORTANT]
-> **⭐️ Star 本项目**，后续发布浏览器商店版本、离线安装包或新平台适配时，你可以第一时间收到 Release 通知。
+> 想收到新版本通知？在 GitHub 仓库页选择 **Watch → Custom → Releases**。
 
 <div align="right">
 
@@ -97,7 +107,9 @@ pnpm zip:all
 
 ### 🎬 原生字幕秒开 & 无字幕 ASR 无缝兜底
 
-打开 **Bilibili**（支持分 P、自动避开 Vue 3 水合冲突、不影响网页全屏，原生挂载在 UP 主下方 / 弹幕上方）或 **YouTube**（支持 SPA 切视频自动重置、多语言轨切换、`pot` 签名恢复与 `json3` / `srv3` / `WebVTT` 解析）：
+在 **Bilibili**，字幕面板位于 UP 主信息下方。v0.2.0 将面板移到选集上方的布局容器之外，并提前监听分 P 切换，减少快速切集时出现旧面板的情况。
+
+在 **YouTube**，可以切换多语言字幕轨。Sublite 支持 `json3`、`srv3` 和 `WebVTT` 格式，并在切换视频时重置面板内容。
 
 - **有平台字幕**：毫秒级拉取并展示交互式字幕列表，支持播放实时高亮、自动跟随、点击任意一句精准跳转以及关键词搜索高亮。
 - **无字幕兜底**：一键提取低码率纯音轨（B 站 DASH `.m4s` 直接抓取免转码），送往你配置的云端高速 ASR 或本地 Companion 生成带时间戳字幕，立即接入搜索、跳转、总结与导出全流程。
@@ -136,6 +148,14 @@ pnpm zip:all
 [![Back to top][back-to-top]](#readme-top)
 
 </div>
+
+### 数学公式与代码块
+
+看课程时，可以追问「老师是怎么从上一行推到这一行的？请逐步写出公式。」如果回答包含 LaTeX，Sublite 会在侧栏直接排版。例如，`$\frac{a+b}{2}$` 会显示为 $\frac{a+b}{2}$。
+
+- **行内与独立公式** 支持 `$...$`、`\(...\)`、`$$...$$` 和 `\[...\]`，也支持标记为 `math`、`latex` 或 `tex` 的代码块。
+- **长公式** 可以横向滚动。无法解析的公式保留原文，普通代码块保留缩进和换行。
+- **公式排版** 由扩展内置的 KaTeX 和浏览器的 MathML 在本地完成，无需加载外部 CDN。
 
 ### 🎛️ 多方案保存 & 顶栏一键多选切换
 
@@ -239,7 +259,7 @@ Sublite/
 │   │   └── popup/               # 极简设置弹窗与零依赖 SVG 图表（PopupApp / UsageCharts / GeneralTab / UsageTab）
 │   ├── extractors/              # Bilibili（零依赖 WBI 签名）& YouTube（含 pot 恢复）提取器
 │   ├── services/                # ASR 管线 & LLM 流式总结 / 追问 / 并发精校
-│   └── shared/                  # 类型、品牌配色、存储、IndexedDB 缓存、站点镜像与格式化工具
+│   └── shared/                  # 类型、品牌配色、存储、IndexedDB 缓存、站点镜像与公式排版（markdown-math.ts）
 └── tests/                       # Vitest 单元测试
 ```
 
@@ -277,15 +297,15 @@ pnpm zip:all        # 一键打包 chrome / edge / firefox / sources 四个发�
 [image-banner]: ./assets/banner.svg
 [chinese-shield]: https://img.shields.io/badge/简体中文-4F46E5?style=flat-square
 [english-shield]: https://img.shields.io/badge/English-52525B?style=flat-square
-[version-shield]: https://img.shields.io/badge/version-0.1.0-4F46E5?style=flat-square
+[version-shield]: https://img.shields.io/badge/version-0.2.0-4F46E5?style=flat-square
 [chrome-shield]: https://img.shields.io/badge/Chrome-supported-4285F4?style=flat-square&logo=googlechrome&logoColor=white
 [edge-shield]: https://img.shields.io/badge/Edge-supported-0078D7?style=flat-square&logo=microsoftedge&logoColor=white
 [firefox-shield]: https://img.shields.io/badge/Firefox-128%2B-FF7139?style=flat-square&logo=firefoxbrowser&logoColor=white
-[chrome-version-shield]: https://img.shields.io/badge/Chrome%20Version-v0.1.0-D9A406?style=flat-square&labelColor=000000
-[edge-version-shield]: https://img.shields.io/badge/Edge%20Version-v0.1.0-0078D7?style=flat-square&labelColor=000000
-[firefox-version-shield]: https://img.shields.io/badge/Firefox%20Version-v0.1.0-E66000?style=flat-square&labelColor=000000
-[sources-version-shield]: https://img.shields.io/badge/Sources-v0.1.0-6366F1?style=flat-square&labelColor=000000
-[bundle-shield]: https://img.shields.io/badge/bundle-~271%20KB-10B981?style=flat-square
+[chrome-version-shield]: https://img.shields.io/badge/Chrome%20Version-v0.2.0-D9A406?style=flat-square&labelColor=000000
+[edge-version-shield]: https://img.shields.io/badge/Edge%20Version-v0.2.0-0078D7?style=flat-square&labelColor=000000
+[firefox-version-shield]: https://img.shields.io/badge/Firefox%20Version-v0.2.0-E66000?style=flat-square&labelColor=000000
+[sources-version-shield]: https://img.shields.io/badge/Sources-v0.2.0-6366F1?style=flat-square&labelColor=000000
+[bundle-shield]: https://img.shields.io/badge/bundle-~536%20KB-10B981?style=flat-square
 [mv3-shield]: https://img.shields.io/badge/Manifest-V3-6366F1?style=flat-square
 [stack-shield]: https://img.shields.io/badge/WXT%20%2B%20Preact-TypeScript-3178C6?style=flat-square
 [license-shield]: https://img.shields.io/badge/license-MIT-71717A?style=flat-square

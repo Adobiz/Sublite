@@ -106,6 +106,8 @@ export function formatTranscriptForLlm(cues: SubtitleCue[], maxChars = 48000): s
   return lines.join('\n');
 }
 
+const MATH_FORMAT = '数学公式使用 LaTeX，行内用 $...$，独立公式用 $$...$$，请配对分隔符，公式外不要加反引号。';
+
 export function buildSummaryMessages(
   video: VideoContext,
   cues: SubtitleCue[],
@@ -145,7 +147,7 @@ export function buildSummaryMessages(
     {
       role: 'system',
       content:
-        '你是 Sublite 视频字幕分析助手。回答务必精准、克制、信息密度高，严格基于提供的字幕内容，不编造视频中未提及的事实。引用时间点时统一使用 [MM:SS] 或 [H:MM:SS] 格式。',
+        '你是 Sublite 视频字幕分析助手。回答务必精准、克制、信息密度高，严格基于提供的字幕内容，不编造视频中未提及的事实。引用时间点时统一使用 [MM:SS] 或 [H:MM:SS] 格式。' + MATH_FORMAT,
     },
     {
       role: 'user',
@@ -168,6 +170,7 @@ export function buildQaMessages(
       content: [
         `你是 Sublite 视频问答助手，请用 ${language} 简明准确地回答用户关于当前视频的问题。`,
         '严格基于字幕回答；引用相关片段时附带 [MM:SS] 时间戳。如果字幕中没有提到，请直接说明。',
+        MATH_FORMAT,
         '',
         `视频标题：${video.title}`,
         video.description ? `视频简介：${video.description.slice(0, 300)}` : '',

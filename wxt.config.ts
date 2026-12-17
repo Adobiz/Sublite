@@ -5,11 +5,27 @@ export default defineConfig({
   srcDir: 'src',
   publicDir: '../public',
   zip: {
+    excludeSources: ['官网/**', 'docs/**'],
     artifactTemplate: '{{name}}-{{version}}-{{browser}}.zip',
     sourcesTemplate: '{{name}}-{{version}}-sources.zip',
   },
   vite: () => ({
-    plugins: [preact() as any],
+    plugins: [
+      preact() as any,
+      {
+        name: 'escape-extension-noncharacters',
+        enforce: 'post',
+        generateBundle(_, bundle) {
+          // Chromium rejects literal Unicode noncharacters in content scripts.
+          // Preserve KaTeX's regex range endpoint as a JS escape after minification.
+          for (const chunk of Object.values(bundle)) {
+            if (chunk.type === 'chunk') {
+              chunk.code = chunk.code.replace(/\uFFFF/g, '\\uFFFF');
+            }
+          }
+        },
+      },
+    ],
     build: {
       minify: 'esbuild',
       cssMinify: true,
