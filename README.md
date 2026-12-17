@@ -29,8 +29,8 @@
 #### 目录
 
 - [👋🏻 快速开始与浏览器支持](#-快速开始与浏览器支持)
-  - [浏览器兼容性](#浏览器兼容性)
-  - [本地构建与安装](#本地构建与安装)
+  - [下载](#下载)
+  - [本地构建与一键四包打包](#本地构建与一键四包打包)
 - [✨ 核心功能](#-核心功能)
   - [🎬 原生字幕秒开 & 无字幕 ASR 无缝兜底](#-原生字幕秒开--无字幕-asr-无缝兜底)
   - [✨ 上下文术语精校](#-上下文术语精校)
@@ -53,17 +53,16 @@
 
 **Sublite** 诞生于一个很朴素的需求：市面上大多数视频 AI 扩展越来越臃肿（数 MB 包体、悬浮球、强登录、后台吃内存），而遇到没有字幕的视频又直接“哑火”。Sublite 坚持**开销小、占用小、启动快、不花哨、就是好用**——全量打包仅 **~271 KB**，页面默认休眠零请求，点击展开才按需工作。
 
-### 浏览器兼容性与发布包
+### 下载
 
-基于现代 **WXT + Manifest V3**，每个 Release 版本均按浏览器独立打包（Chrome / Edge / Firefox / Sources 四包分离）：
+| 浏览器 | 版本 | 下载 |
+| :--- | :---: | :--- |
+| Chrome | [![Chrome Version][chrome-version-shield]][release-link] | [GitHub Releases][release-link]（兼容 Brave / Arc / Vivaldi） |
+| Edge | [![Edge Version][edge-version-shield]][release-link] | [GitHub Releases][release-link]（Edge 专用包） |
+| Firefox | [![Firefox Version][firefox-version-shield]][release-link] | [GitHub Releases][release-link]（Firefox 128+ MV3） |
+| Sources | [![Sources Version][sources-version-shield]][release-link] | [GitHub Releases][release-link]（完整源码审查归档） |
 
-| 浏览器 / 产物 | 支持状态 | 发布包 | 构建与加载方式 |
-| :--- | :---: | :--- | :--- |
-| **Google Chrome**（及 Brave / Arc / Vivaldi） | ✅ 完整支持 | `sublite-0.1.0-chrome.zip` | `pnpm zip:chrome` · 解压后在 `chrome://extensions` 加载 |
-| **Microsoft Edge** | ✅ 完整支持 | `sublite-0.1.0-edge.zip` | `pnpm zip:edge` · 解压后在 `edge://extensions` 加载 |
-| **Mozilla Firefox (128+)** | ✅ 支持（MV3） | `sublite-0.1.0-firefox.zip` | `pnpm zip:firefox` · 在 `about:debugging` 载入 `manifest.json` |
-| **完整源码审查包** | 📦 开源归档 | `sublite-0.1.0-sources.zip` | `pnpm zip:firefox` 自动生成（供 Firefox AMO 审核与自编译） |
-| **Apple Safari** | ⏳ 暂未内置 | — | 需借助 Xcode `safari-web-extension-converter` 封装为 App |
+> 注：解压下载的 ZIP 后，在浏览器扩展页（`chrome://extensions` / `edge://extensions` / `about:debugging`）开启开发者模式加载即可使用；Safari 暂未内置独立安装包。
 
 ### 本地构建与一键四包打包
 
@@ -269,10 +268,10 @@ pnpm zip:all        # 一键打包 chrome / edge / firefox / sources 四个发�
 </div>
 
 <!-- LINKS & SHIELDS -->
-[website]: https://github.com/<your-username>/Sublite
-[release-link]: https://github.com/<your-username>/Sublite/releases
+[website]: https://github.com/Adobiz/Sublite
+[release-link]: https://github.com/Adobiz/Sublite/releases
 [license-link]: ./LICENSE
-[browser-table]: #浏览器兼容性
+[browser-table]: #下载
 [tech-stack]: #-技术架构与项目结构
 
 [image-banner]: ./assets/banner.svg
@@ -282,6 +281,10 @@ pnpm zip:all        # 一键打包 chrome / edge / firefox / sources 四个发�
 [chrome-shield]: https://img.shields.io/badge/Chrome-supported-4285F4?style=flat-square&logo=googlechrome&logoColor=white
 [edge-shield]: https://img.shields.io/badge/Edge-supported-0078D7?style=flat-square&logo=microsoftedge&logoColor=white
 [firefox-shield]: https://img.shields.io/badge/Firefox-128%2B-FF7139?style=flat-square&logo=firefoxbrowser&logoColor=white
+[chrome-version-shield]: https://img.shields.io/badge/Chrome%20Version-v0.1.0-D9A406?style=flat-square&labelColor=000000
+[edge-version-shield]: https://img.shields.io/badge/Edge%20Version-v0.1.0-0078D7?style=flat-square&labelColor=000000
+[firefox-version-shield]: https://img.shields.io/badge/Firefox%20Version-v0.1.0-E66000?style=flat-square&labelColor=000000
+[sources-version-shield]: https://img.shields.io/badge/Sources-v0.1.0-6366F1?style=flat-square&labelColor=000000
 [bundle-shield]: https://img.shields.io/badge/bundle-~271%20KB-10B981?style=flat-square
 [mv3-shield]: https://img.shields.io/badge/Manifest-V3-6366F1?style=flat-square
 [stack-shield]: https://img.shields.io/badge/WXT%20%2B%20Preact-TypeScript-3178C6?style=flat-square

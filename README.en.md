@@ -38,15 +38,16 @@ Zero idle overhead, no account walls, BYOK privacy-first design.
 
 Sublite is built with **WXT + Preact** (~271 KB total bundle, zero heavy UI or charting dependencies). On video pages it stays completely idle until you open the panel — zero background polling, zero unsolicited network requests.
 
-### Browser Compatibility & Release Packages
+### Download
 
-| Browser / Artifact | Status | Release Package | Build & Install |
-| :--- | :---: | :--- | :--- |
-| **Google Chrome** (Brave / Arc / Vivaldi) | ✅ Full Support | `sublite-0.1.0-chrome.zip` | `pnpm zip:chrome` · Load unpacked in `chrome://extensions` |
-| **Microsoft Edge** | ✅ Full Support | `sublite-0.1.0-edge.zip` | `pnpm zip:edge` · Load unpacked in `edge://extensions` |
-| **Mozilla Firefox (128+)** | ✅ Supported (MV3) | `sublite-0.1.0-firefox.zip` | `pnpm zip:firefox` · Load via `about:debugging` |
-| **Source Code Archive** | 📦 Open Source | `sublite-0.1.0-sources.zip` | Generated automatically by `pnpm zip:firefox` for review |
-| **Apple Safari** | ⏳ Not bundled yet | — | Requires separate Xcode Web Extension packaging |
+| Browser | Version | Download |
+| :--- | :---: | :--- |
+| Chrome | [![Chrome Version][chrome-version-shield]][release-link] | [GitHub Releases][release-link] (Brave / Arc / Vivaldi) |
+| Edge | [![Edge Version][edge-version-shield]][release-link] | [GitHub Releases][release-link] (Edge MV3) |
+| Firefox | [![Firefox Version][firefox-version-shield]][release-link] | [GitHub Releases][release-link] (Firefox 128+ MV3) |
+| Sources | [![Sources Version][sources-version-shield]][release-link] | [GitHub Releases][release-link] (Source Archive) |
+
+> Unzip the downloaded archive and load it via `chrome://extensions`, `edge://extensions`, or `about:debugging`. Safari is not bundled yet.
 
 ```bash
 git clone https://github.com/Adobiz/Sublite.git
@@ -86,10 +87,10 @@ pnpm build:firefox  # Production build (Firefox MV3)
 
 [MIT License](./LICENSE)
 
-[website]: https://github.com/<your-username>/Sublite
-[release-link]: https://github.com/<your-username>/Sublite/releases
+[website]: https://github.com/Adobiz/Sublite
+[release-link]: https://github.com/Adobiz/Sublite/releases
 [license-link]: ./LICENSE
-[browser-table]: #browser-compatibility
+[browser-table]: #download
 [tech-stack]: #-getting-started--browser-support
 
 [image-banner]: ./assets/banner.svg
@@ -99,6 +100,10 @@ pnpm build:firefox  # Production build (Firefox MV3)
 [chrome-shield]: https://img.shields.io/badge/Chrome-supported-4285F4?style=flat-square&logo=googlechrome&logoColor=white
 [edge-shield]: https://img.shields.io/badge/Edge-supported-0078D7?style=flat-square&logo=microsoftedge&logoColor=white
 [firefox-shield]: https://img.shields.io/badge/Firefox-128%2B-FF7139?style=flat-square&logo=firefoxbrowser&logoColor=white
+[chrome-version-shield]: https://img.shields.io/badge/Chrome%20Version-v0.1.0-D9A406?style=flat-square&labelColor=000000
+[edge-version-shield]: https://img.shields.io/badge/Edge%20Version-v0.1.0-0078D7?style=flat-square&labelColor=000000
+[firefox-version-shield]: https://img.shields.io/badge/Firefox%20Version-v0.1.0-E66000?style=flat-square&labelColor=000000
+[sources-version-shield]: https://img.shields.io/badge/Sources-v0.1.0-6366F1?style=flat-square&labelColor=000000
 [bundle-shield]: https://img.shields.io/badge/bundle-~271%20KB-10B981?style=flat-square
 [mv3-shield]: https://img.shields.io/badge/Manifest-V3-6366F1?style=flat-square
 [stack-shield]: https://img.shields.io/badge/WXT%20%2B%20Preact-TypeScript-3178C6?style=flat-square
