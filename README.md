@@ -70,7 +70,7 @@
 环境要求：Node.js 18+ 与 `pnpm`。
 
 ```bash
-git clone https://github.com/adobiz/Sublite
+git clone https://github.com/Adobiz/Sublite.git
 cd Sublite
 pnpm install
 
