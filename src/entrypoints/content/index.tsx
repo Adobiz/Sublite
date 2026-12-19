@@ -63,20 +63,17 @@ function findMountTarget(
   return null;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
-}
-
-function waitForDocumentComplete(timeoutMs = 3500): Promise<void> {
-  if (document.readyState === 'complete') return Promise.resolve();
+function waitForBilibiliMount(): Promise<boolean> {
+  const ready = () => !!document.querySelector('#app[data-sublite-ready]');
+  if (ready()) return Promise.resolve(true);
   return new Promise((resolve) => {
-    const done = () => {
+    const finish = () => {
       clearTimeout(timer);
-      window.removeEventListener('load', done);
-      resolve();
+      window.removeEventListener('sublite:bili-ready', finish);
+      resolve(ready());
     };
-    window.addEventListener('load', done, { once: true });
-    const timer = window.setTimeout(done, timeoutMs);
+    const timer = window.setTimeout(finish, 31000);
+    window.addEventListener('sublite:bili-ready', finish);
   });
 }
 
@@ -85,7 +82,9 @@ async function waitForMountTarget(
   timeoutMs = 5000,
 ): Promise<MountTarget | null> {
   if (platform === 'bilibili') {
-    await waitForDocumentComplete(3500);
+    // Never inject into an unhydrated sidebar. An unknown layout uses the
+    // existing overlay outside #app instead of rewriting Vue's child order.
+    if (!(await waitForBilibiliMount())) return null;
   }
 
   let target = findMountTarget(platform, false);
@@ -106,13 +105,6 @@ async function waitForMountTarget(
         resolve(findMountTarget(platform, true));
       }, timeoutMs);
     });
-  }
-
-  // Give Bilibili's Vue 3 SSR hydration & bpx-player screen controller a settle window,
-  // then re-query to ensure we attach to the live post-hydration node.
-  if (platform === 'bilibili') {
-    await sleep(400);
-    return findMountTarget(platform, true);
   }
 
   return target;

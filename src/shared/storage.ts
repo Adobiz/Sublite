@@ -81,6 +81,7 @@ export function mergeSettings(raw: Partial<SubliteSettings> | undefined): Sublit
     llmProfiles,
     activeAsrProfileId,
     activeLlmProfileId,
+    autoSummarizeOnOpen: raw.autoSummarizeOnOpen === true,
     autoPolishAsr: raw.autoPolishAsr ?? DEFAULT_SETTINGS.autoPolishAsr,
     enableAnimations: raw.enableAnimations ?? DEFAULT_SETTINGS.enableAnimations,
     uiStyle: raw.uiStyle === 'md3' ? 'md3' : 'minimal',

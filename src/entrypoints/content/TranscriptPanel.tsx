@@ -1,3 +1,4 @@
+import { TranscriptResize } from './TranscriptResize';
 import type { RefObject } from 'preact';
 import { formatTimestamp } from '../../shared/formatters';
 import type { SubtitleCue } from '../../shared/types';
@@ -102,6 +103,7 @@ export function TranscriptPanel({
           ))
         )}
       </div>
+      <TranscriptResize listRef={cueListRef} />
     </div>
   );
 }

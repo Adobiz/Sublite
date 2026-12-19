@@ -409,10 +409,43 @@ body {
 
 /* Cue list */
 .sl-cue-list {
-  max-height: min(410px, 52vh);
+  position: relative;
+  height: var(--sl-cue-height, auto);
+  max-height: var(--sl-cue-height, min(410px, 52vh));
   overflow-y: auto;
   padding: 4px 0;
   overscroll-behavior: contain;
+}
+
+.sl-cue-resize {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.sl-cue-resize::before {
+  content: '';
+  width: 36px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--sl-border-strong);
+  transition: background 150ms ease, width 150ms ease;
+}
+
+.sl-cue-resize:is(:hover, :active, :focus-visible)::before {
+  width: 50px;
+  background: var(--sl-accent);
+}
+
+@media (pointer: coarse) {
+  .sl-cue-resize { height: 30px; }
 }
 
 .sl-cue-list::-webkit-scrollbar,
@@ -1087,6 +1120,14 @@ body {
   background: transparent;
   padding: 4px 2px;
 }
+
+.sl-qa-history:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.sl-preset-bar + .sl-qa-form { border-top: none; }
 
 .sl-qa-form {
   display: flex;

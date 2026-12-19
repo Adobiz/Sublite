@@ -59,3 +59,12 @@ python3 companion/server.py --mode local --local-model small
 # 4. 指定默认云端服务与端口
 SUBLITE_ASR_API_KEY=gsk_xxx python3 companion/server.py --asr-preset groq --port 18765
 ```
+
+### 从设置打开本地目录
+
+在 Chrome 或 Edge 打开 **Sublite → 设置 → 高级设置**。
+
+- **查看加载来源** 打开浏览器的扩展详情。对已解压的扩展，点击加载路径即可定位当前安装目录，无需启动 Companion。
+- **源码 / 构建 / 桥接** 分别打开运行此脚本的项目根目录、该项目的 `.output/chrome-mv3` 或 `.output/edge-mv3`、以及 `companion` 目录。需要在本机默认端口 18765 启动新版 Companion。接口只接受固定的目录名称。
+- 修改 `src` 后运行 `pnpm build` 或 `pnpm build:edge`。如果安装目录与构建目录不同，先将构建文件复制到安装目录。点击「重新加载插件」，再刷新视频页。直接编辑构建文件的改动会在下次构建时被覆盖。
+- 修改 `server.py` 后需要重启 Companion。重新加载插件不会重启 Python 进程。

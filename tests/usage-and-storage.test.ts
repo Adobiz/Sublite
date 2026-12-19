@@ -13,6 +13,12 @@ import {
 } from '../src/shared/usage';
 
 describe('usage & storage persistence helpers', () => {
+  it('requires explicit opt-in to summarize on AI tab entry', () => {
+    expect(mergeSettings(undefined).autoSummarizeOnOpen).toBe(false);
+    expect(mergeSettings({ summaryLanguage: '中文' }).autoSummarizeOnOpen).toBe(false);
+    expect(mergeSettings({ autoSummarizeOnOpen: true }).autoSummarizeOnOpen).toBe(true);
+  });
+
   it('estimates CJK and Latin token counts reasonably', () => {
     expect(estimateTextTokens('')).toBe(0);
     expect(estimateTextTokens('hello world')).toBeGreaterThanOrEqual(3);

@@ -38,7 +38,7 @@ No captions? Transcribe the audio, ask questions and read the math behind each a
 
 Open the subtitle panel on a video page to read existing captions without an API key. For transcription or AI summaries, configure the corresponding provider in the extension popup. Cloud providers receive the audio or text they process.
 
-> **New in v0.2.0** · Summaries and answers now display math. This release also adjusts panel placement on multi-part Bilibili videos and fixes a Chrome installation error that reported invalid UTF-8 in `content.js`.
+> **New in v0.4.0** · Drag the bottom handle to resize the transcript or double-click it to reset. Open AI to ask a question directly. Click the version badge to check for updates and download Companion separately.
 
 ### Download
 
@@ -47,11 +47,16 @@ Open the subtitle panel on a video page to read existing captions without an API
 | Chrome | [![Chrome Version][chrome-version-shield]][release-link] | [GitHub Releases][release-link] (Brave / Arc / Vivaldi) |
 | Edge | [![Edge Version][edge-version-shield]][release-link] | [GitHub Releases][release-link] (Edge MV3) |
 | Firefox | [![Firefox Version][firefox-version-shield]][release-link] | [GitHub Releases][release-link] (Firefox 128+ MV3) |
+| Companion | [v0.4.0][release-link] | [GitHub Releases][release-link] (optional local bridge) |
 | Sources | [![Sources Version][sources-version-shield]][release-link] | [GitHub Releases][release-link] (Source Archive) |
 
 ### Install or update
 
-Choose the ZIP ending in `-chrome.zip`, `-edge.zip` or `-firefox.zip` under **Assets** and extract it. The browser download is about 173 KB (536 KB unpacked). The `-sources.zip` archive is for developers. Safari has no package yet.
+Opening the popup checks GitHub for stable releases at most once every 24 hours by default. A red dot marks an available update. Click the version badge to disable automatic checks or check manually. Downloads and installation remain manual.
+
+For the optional bridge, extract `-companion.zip` and follow the [Companion guide](./companion/README.md). Settings checks the running version on port 18765. Stop the previous process before starting the new script.
+
+Choose the ZIP ending in `-chrome.zip`, `-edge.zip` or `-firefox.zip` under **Assets** and extract it. The browser download is about 177 KB (548 KB unpacked). The `-sources.zip` archive is for developers. Safari has no package yet.
 
 - **Chrome / Edge** — Open `chrome://extensions` or `edge://extensions`, enable Developer mode, select **Load unpacked** and choose the folder containing `manifest.json`.
 - **Updating an unpacked extension** — Replace the files in the original folder, reload Sublite on the extensions page, then refresh open video tabs.
@@ -63,14 +68,14 @@ Choose the ZIP ending in `-chrome.zip`, `-edge.zip` or `-firefox.zip` under **As
 git clone https://github.com/Adobiz/Sublite.git
 cd Sublite
 pnpm install
-pnpm zip:all        # Builds chrome / edge / firefox / sources zip packages in .output/
+pnpm zip:all        # Builds chrome / edge / firefox / companion / sources zip packages in .output/
 ```
 
 ## ✨ Features
 
 - **Native Captions + One-Click ASR Fallback**: Instant native captions on Bilibili (with the panel placed outside the playlist header on multi-part videos) and YouTube (with `pot` token recovery and `json3` / `srv3` / `WebVTT` parsing). When captions are absent, extract low-bitrate audio for fast cloud ASR or local Companion transcription.
 - **Context-Aware Polishing**: Refines ASR typos, bilingual terminology, and punctuation using the video title and description while keeping every timestamp aligned. Supports `<think>` reasoning models with live progress and cancellation.
-- **Streaming AI Summaries & Q&A**: Built-in Summary, Timeline Outline, Key Points, and free-form Q&A with clickable `[MM:SS]` seek links plus one-click Markdown / Plain Text / `.srt` export.
+- **Streaming AI Summaries & Q&A**: Open **AI** to ask a question directly or choose Summary, Timeline Outline or Key Points. Automatic summaries are off by default. Enable them in Settings to reuse or generate a summary when opening AI. Answers come with clickable `[MM:SS]` seek links plus one-click Markdown / Plain Text / `.srt` export.
 - **Math and code in AI replies** — Ask “How does the lecturer derive this equation?” and follow the steps in the sidebar. Sublite renders `$...$`, `\(...\)`, `$$...$$`, `\[...\]` and fenced `math`, `latex` or `tex` blocks locally with KaTeX and MathML. Long equations scroll horizontally. Unsupported formulas stay readable as source text, and ordinary code blocks keep their indentation.
 - **Multi-Profile Switcher**: Save multiple ASR and LLM presets and switch both at once from the panel header's **Profiles** dropdown.
 - **Brand-Colored Usage Analytics**: Zero-dependency SVG bar & line charts (7/14 days) with automatic brand palettes (DeepSeek blue, GLM gray, OpenAI green, Claude terracotta, Gemini blue, Qwen purple; unknown models stay cleanly unfilled).
@@ -107,15 +112,15 @@ pnpm build:firefox  # Production build (Firefox MV3)
 [image-banner]: ./assets/banner.svg
 [chinese-shield]: https://img.shields.io/badge/简体中文-52525B?style=flat-square
 [english-shield]: https://img.shields.io/badge/English-4F46E5?style=flat-square
-[version-shield]: https://img.shields.io/badge/version-0.2.0-4F46E5?style=flat-square
+[version-shield]: https://img.shields.io/badge/version-0.4.0-4F46E5?style=flat-square
 [chrome-shield]: https://img.shields.io/badge/Chrome-supported-4285F4?style=flat-square&logo=googlechrome&logoColor=white
 [edge-shield]: https://img.shields.io/badge/Edge-supported-0078D7?style=flat-square&logo=microsoftedge&logoColor=white
 [firefox-shield]: https://img.shields.io/badge/Firefox-128%2B-FF7139?style=flat-square&logo=firefoxbrowser&logoColor=white
-[chrome-version-shield]: https://img.shields.io/badge/Chrome%20Version-v0.2.0-D9A406?style=flat-square&labelColor=000000
-[edge-version-shield]: https://img.shields.io/badge/Edge%20Version-v0.2.0-0078D7?style=flat-square&labelColor=000000
-[firefox-version-shield]: https://img.shields.io/badge/Firefox%20Version-v0.2.0-E66000?style=flat-square&labelColor=000000
-[sources-version-shield]: https://img.shields.io/badge/Sources-v0.2.0-6366F1?style=flat-square&labelColor=000000
-[bundle-shield]: https://img.shields.io/badge/bundle-~536%20KB-10B981?style=flat-square
+[chrome-version-shield]: https://img.shields.io/badge/Chrome%20Version-v0.4.0-D9A406?style=flat-square&labelColor=000000
+[edge-version-shield]: https://img.shields.io/badge/Edge%20Version-v0.4.0-0078D7?style=flat-square&labelColor=000000
+[firefox-version-shield]: https://img.shields.io/badge/Firefox%20Version-v0.4.0-E66000?style=flat-square&labelColor=000000
+[sources-version-shield]: https://img.shields.io/badge/Sources-v0.4.0-6366F1?style=flat-square&labelColor=000000
+[bundle-shield]: https://img.shields.io/badge/bundle-~548%20KB-10B981?style=flat-square
 [mv3-shield]: https://img.shields.io/badge/Manifest-V3-6366F1?style=flat-square
 [stack-shield]: https://img.shields.io/badge/WXT%20%2B%20Preact-TypeScript-3178C6?style=flat-square
 [license-shield]: https://img.shields.io/badge/license-MIT-71717A?style=flat-square

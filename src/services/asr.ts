@@ -10,6 +10,7 @@ import type {
 } from '../shared/types';
 import { estimateTextTokens } from '../shared/usage';
 import { polishCuesWithLlm, type TokenUsageMetrics } from './llm';
+import { withBilibiliAudioHeaderRule } from './bilibili-audio-rule';
 
 export interface AsrUsageMetrics {
   inputTokens: number;
@@ -368,7 +369,11 @@ export async function runAsrPipeline(
     } else {
       onProgress({ stage: 'downloading', message: '准备下载低码率纯音轨…', percent: 0 });
       try {
-        audioBlob = await downloadAudioWithProgress(audioUrls, onProgress, signal);
+        const download = () => downloadAudioWithProgress(audioUrls, onProgress, signal);
+        audioBlob =
+          video.platform === 'bilibili'
+            ? await withBilibiliAudioHeaderRule(download)
+            : await download();
       } catch (downloadErr) {
         if (signal?.aborted) throw downloadErr;
         // Seamless auto-bridge via local Companion on YouTube 403 / oversized audio

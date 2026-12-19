@@ -1,6 +1,6 @@
 {
   "name": "sublite",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Lightweight, fast, zero-bloat subtitle, ASR & AI summary browser extension for Bilibili and YouTube.",
   "type": "module",
@@ -16,11 +16,12 @@
     "zip:chrome": "wxt zip -b chrome",
     "zip:edge": "wxt zip -b edge",
     "zip:firefox": "wxt zip -b firefox --mv3",
-    "zip:all": "pnpm zip:chrome && pnpm zip:edge && pnpm zip:firefox",
+    "zip:all": "pnpm zip:chrome && pnpm zip:edge && pnpm zip:firefox && pnpm zip:companion",
     "compile": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "postinstall": "wxt prepare"
+    "postinstall": "wxt prepare",
+    "zip:companion": "node scripts/package-companion.mjs"
   },
   "dependencies": {
     "katex": "^0.19.1",

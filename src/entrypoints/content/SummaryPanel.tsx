@@ -1,10 +1,10 @@
 import { SUMMARY_PRESETS } from '../../shared/constants';
 import type { SummaryPresetId } from '../../shared/types';
-import { RefreshIcon, SendIcon, SparkleIcon } from './Icons';
+import { RefreshIcon, SendIcon } from './Icons';
 import { MarkdownView } from './MarkdownView';
 
 interface SummaryPanelProps {
-  activePreset: SummaryPresetId;
+  activePreset: SummaryPresetId | null;
   summaries: Record<string, string>;
   summaryStreaming: boolean;
   summaryError: string;
@@ -32,6 +32,8 @@ export function SummaryPanel({
   onAskQuestion,
   onSeek,
 }: SummaryPanelProps) {
+  const summary = activePreset ? summaries[activePreset] : '';
+  const busy = summaryStreaming || qaStreaming;
   return (
     <div key="summary" class="sl-tab-panel">
       <div class="sl-preset-bar">
@@ -41,7 +43,7 @@ export function SummaryPanel({
               key={p.id}
               type="button"
               class={`sl-pill ${activePreset === p.id ? 'active' : ''}`}
-              disabled={summaryStreaming}
+              disabled={busy}
               onClick={() => onSelectPreset(p.id, false)}
             >
               {p.label}
@@ -49,58 +51,51 @@ export function SummaryPanel({
           ))}
         </div>
 
-        <button
-          type="button"
-          class="sl-icon-btn"
-          title="重新生成"
-          disabled={summaryStreaming}
-          onClick={() => onSelectPreset(activePreset, true)}
-        >
-          <RefreshIcon />
-        </button>
+        {activePreset && (
+          <button
+            type="button"
+            class="sl-icon-btn"
+            title="重新生成"
+            disabled={busy}
+            onClick={() => onSelectPreset(activePreset, true)}
+          >
+            <RefreshIcon />
+          </button>
+        )}
       </div>
 
       {summaryError && <div class="sl-error">{summaryError}</div>}
 
-      <div class="sl-summary-body">
-        {summaries[activePreset] ? (
-          <MarkdownView text={summaries[activePreset]} onSeek={onSeek} />
-        ) : summaryStreaming ? (
-          <div class="sl-state-box" style={{ padding: '18px' }}>
-            <div class="sl-progress-track">
-              <div class="sl-progress-fill indeterminate" />
-            </div>
-            <div class="sl-state-desc">正在生成 {llmModel} 总结…</div>
-          </div>
-        ) : (
-          <div class="sl-state-box" style={{ padding: '18px' }}>
-            <button
-              type="button"
-              class="sl-btn-primary"
-              onClick={() => onSelectPreset(activePreset, true)}
-            >
-              <SparkleIcon />
-              <span>生成AI总结</span>
-            </button>
-          </div>
-        )}
-
-        {qaHistory.length > 0 && (
-          <div class="sl-qa-history">
-            {qaHistory.map((item, idx) => (
-              <div key={idx} class={`sl-qa-msg ${item.role}`}>
-                {item.role === 'user' ? (
-                  item.content
-                ) : item.content ? (
-                  <MarkdownView text={item.content} onSeek={onSeek} />
-                ) : (
-                  <span style={{ color: 'var(--sl-text-muted)' }}>思考中…</span>
-                )}
+      {(summary || summaryStreaming || qaHistory.length > 0) && (
+        <div class="sl-summary-body">
+          {summary ? (
+            <MarkdownView text={summary} onSeek={onSeek} />
+          ) : summaryStreaming && (
+            <div class="sl-state-box" style={{ padding: '18px' }}>
+              <div class="sl-progress-track">
+                <div class="sl-progress-fill indeterminate" />
               </div>
-            ))}
-          </div>
-        )}
-      </div>
+              <div class="sl-state-desc">正在生成 {llmModel} 总结…</div>
+            </div>
+          )}
+
+          {qaHistory.length > 0 && (
+            <div class="sl-qa-history">
+              {qaHistory.map((item, idx) => (
+                <div key={idx} class={`sl-qa-msg ${item.role}`}>
+                  {item.role === 'user' ? (
+                    item.content
+                  ) : item.content ? (
+                    <MarkdownView text={item.content} onSeek={onSeek} />
+                  ) : (
+                    <span style={{ color: 'var(--sl-text-muted)' }}>思考中…</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <form class="sl-qa-form" onSubmit={onAskQuestion}>
         <input
@@ -114,7 +109,7 @@ export function SummaryPanel({
         <button
           type="submit"
           class="sl-icon-btn active"
-          disabled={qaStreaming || !qaInput.trim()}
+          disabled={busy || !qaInput.trim()}
           title="发送"
         >
           <SendIcon />

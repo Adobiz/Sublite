@@ -99,6 +99,7 @@ export interface SubliteSettings {
   activeLlmProfileId?: string;
   /** Automatically polish ASR transcript using video title + description */
   autoPolishAsr: boolean;
+  autoSummarizeOnOpen: boolean;
   /** Enable subtle UI transition animations (disable for instant zero-motion response) */
   enableAnimations: boolean;
   /** Visual style: 'minimal' for max performance, 'md3' for Material Design 3 (Material You) */
@@ -241,6 +242,7 @@ export interface SubliteBackupPayload {
 
 /** Messages sent via chrome.runtime.sendMessage */
 export type BgRequest =
+  | { type: 'CHECK_UPDATES'; manual: boolean }
   | { type: 'FETCH_JSON'; url: string; credentials?: RequestCredentials }
   | { type: 'FETCH_TEXT'; url: string; credentials?: RequestCredentials }
   | { type: 'TEST_ASR'; config: AsrConfig }

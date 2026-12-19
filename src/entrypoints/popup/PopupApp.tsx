@@ -1,3 +1,4 @@
+import { Updates, useUpdates } from './Updates';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { ASR_PRESETS, DEFAULT_SETTINGS, LLM_PRESETS } from '../../shared/constants';
 import { formatBytes } from '../../shared/formatters';
@@ -47,6 +48,7 @@ function makeDefaultLlmProfileName(cfg: SubliteSettings['llm']): string {
 }
 
 export function PopupApp() {
+  const updates = useUpdates();
   const [section, setSection] = useState<Section>('asr');
   const [settings, setSettings] = useState<SubliteSettings>(DEFAULT_SETTINGS);
   const [loaded, setLoaded] = useState(false);
@@ -374,7 +376,18 @@ export function PopupApp() {
           <SubliteLogo size={20} />
           <span class="pop-title">Sublite</span>
         </div>
-        <span class="pop-version">v{chrome.runtime.getManifest().version} · BYOK</span>
+        <button type="button" class="pop-version" title="查看版本与更新" onClick={() => {
+          setSection('general');
+          requestAnimationFrame(() => {
+            const panel = document.querySelector<HTMLDetailsElement>('#updates');
+            if (!panel) return;
+            panel.open = true;
+            panel.scrollIntoView({ block: 'start' });
+          });
+        }}>
+          v{chrome.runtime.getManifest().version} · BYOK
+          {updates.available && <span class="sl-version-dot" aria-label="有新版本" />}
+        </button>
       </div>
 
       <div class="pop-tabs">
@@ -605,6 +618,8 @@ export function PopupApp() {
             onImportBackup={(file) => void handleImportBackup(file)}
           />
         )}
+
+        {section === 'general' && <Updates state={updates} />}
 
         {section === 'usage' && (
           <UsageTab

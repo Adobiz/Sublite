@@ -36,7 +36,9 @@ import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
+from pathlib import Path
 
+VERSION = "0.4.0"
 MAX_SINGLE_UPLOAD_BYTES = 23 * 1024 * 1024  # 23 MB safe threshold under 25 MB Whisper limit
 CHUNK_DURATION_SEC = 900  # 15 minutes per chunk for long videos
 
@@ -508,6 +510,25 @@ def transcribe_via_faster_whisper(
     }
 
 
+# Fixed Chromium ID derived from the public key in wxt.config.ts.
+EXTENSION_ORIGIN = "chrome-extension://iijgoijoekpinfggikopandofgaaicmg"
+PROJECT = Path(__file__).resolve().parent.parent
+FOLDERS = {
+    "project": PROJECT,
+    "companion": PROJECT / "companion",
+    "chrome-mv3": PROJECT / ".output" / "chrome-mv3",
+    "edge-mv3": PROJECT / ".output" / "edge-mv3",
+}
+
+
+def reveal_folder(folder: Path) -> None:
+    if sys.platform == "win32":
+        os.startfile(str(folder))
+    else:
+        opener = "open" if sys.platform == "darwin" else "xdg-open"
+        subprocess.run([opener, str(folder)], check=True, timeout=3)
+
+
 def make_handler(config: argparse.Namespace):
     class CompanionHandler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args: Any) -> None:
@@ -539,6 +560,7 @@ def make_handler(config: argparse.Namespace):
                     {
                         "ok": True,
                         "service": "sublite-companion",
+                        "version": VERSION,
                         "mode": config.mode,
                         "ytDlp": bool(shutil.which("yt-dlp")),
                         "ffmpeg": bool(shutil.which("ffmpeg")),
@@ -549,7 +571,34 @@ def make_handler(config: argparse.Namespace):
                 return
             self.send_json(404, {"error": "Not found"})
 
+        def open_folder(self, name: str) -> None:
+            # No user-supplied paths or commands. Never allow a web page or LAN client.
+            if (self.client_address[0] != "127.0.0.1"
+                    or self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}"
+                    or self.headers.get("Origin") != EXTENSION_ORIGIN):
+                self.send_json(403, {"error": "仅允许本机 Sublite 扩展打开目录"})
+                return
+            folder = FOLDERS.get(name)
+            if name != "companion" and not (PROJECT / "src" / "entrypoints" / "background.ts").is_file():
+                self.send_json(409, {"error": "独立桥接包不含源码和构建目录，请使用「查看加载来源」。"})
+                return
+            if folder is None:
+                self.send_json(400, {"error": "未知目录"})
+                return
+            try:
+                if not folder.is_dir() or folder.resolve() != folder:
+                    self.send_json(409, {"error": "目录不存在或为符号链接，请检查项目构建目录。"})
+                    return
+                reveal_folder(folder)
+            except (OSError, subprocess.SubprocessError):
+                self.send_json(500, {"error": "无法启动系统文件管理器"})
+                return
+            self.send_json(200, {"ok": True, "service": "sublite-companion"})
+
         def do_POST(self) -> None:
+            if self.path.startswith("/open-folder/"):
+                self.open_folder(self.path[len("/open-folder/"):])
+                return
             if self.path.rstrip("/") != "/transcribe":
                 self.send_json(404, {"error": "Use POST /transcribe"})
                 return

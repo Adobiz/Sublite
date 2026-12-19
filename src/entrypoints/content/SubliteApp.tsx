@@ -99,7 +99,7 @@ export function SubliteApp({ videoKey, pageUrl, layout = 'inline' }: SubliteAppP
   const [activeCueIdx, setActiveCueIdx] = useState(-1);
 
   // Summary & Q&A state
-  const [activePreset, setActivePreset] = useState<SummaryPresetId>('summary');
+  const [activePreset, setActivePreset] = useState<SummaryPresetId | null>(null);
   const [summaries, setSummaries] = useState<Record<string, string>>({});
   const [summaryStreaming, setSummaryStreaming] = useState(false);
   const [summaryError, setSummaryError] = useState('');
@@ -229,6 +229,8 @@ export function SubliteApp({ videoKey, pageUrl, layout = 'inline' }: SubliteAppP
     setPolishProgress(null);
     setSearchQuery('');
     setActiveCueIdx(-1);
+    setTab('transcript');
+    setActivePreset(null);
     setSummaries({});
     setSummaryStreaming(false);
     setSummaryError('');
@@ -693,7 +695,7 @@ export function SubliteApp({ videoKey, pageUrl, layout = 'inline' }: SubliteAppP
   const handleAskQuestion = async (e: Event) => {
     e.preventDefault();
     const q = qaInput.trim();
-    if (!q || !video || cues.length === 0 || qaStreaming) return;
+    if (!q || !video || cues.length === 0 || qaStreaming || summaryStreaming) return;
 
     setQaInput('');
     setSummaryError('');
@@ -773,7 +775,7 @@ export function SubliteApp({ videoKey, pageUrl, layout = 'inline' }: SubliteAppP
   const handleCopyMarkdown = async () => {
     setExportOpen(false);
     if (!video) return;
-    const md = toMarkdown(video, cues, summaries[activePreset]);
+    const md = toMarkdown(video, cues, summaries[activePreset ?? 'summary']);
     await navigator.clipboard.writeText(md);
     showToast('已复制带时间戳 Markdown');
   };
@@ -1065,13 +1067,15 @@ export function SubliteApp({ videoKey, pageUrl, layout = 'inline' }: SubliteAppP
                 type="button"
                 class={`sl-tab ${tab === 'summary' ? 'active' : ''}`}
                 onClick={() => {
+                  if (tab === 'summary') return;
                   setTab('summary');
-                  if (!summaries[activePreset] && !summaryStreaming) {
-                    void handleGenerateSummary(activePreset, false);
-                  }
+                  if (summaryStreaming || qaStreaming) return;
+                  setSummaryError('');
+                  if (settings.autoSummarizeOnOpen) void handleGenerateSummary('summary');
+                  else setActivePreset(null);
                 }}
               >
-                总结
+                AI
               </button>
             </div>
 
@@ -1145,7 +1149,7 @@ export function SubliteApp({ videoKey, pageUrl, layout = 'inline' }: SubliteAppP
                 {companionGuideOpen && (
                   <div class="sl-companion-steps">
                     <div>
-                      1. 零基础推荐：直接双击插件目录中的{' '}
+                      1. 从 <a href="https://github.com/Adobiz/Sublite/releases/latest" target="_blank" rel="noreferrer">GitHub 下载 Companion</a>，解压后双击{' '}
                       <code>companion/Start-Sublite-Companion.command</code>（Windows 双击{' '}
                       <code>.bat</code>）
                     </div>

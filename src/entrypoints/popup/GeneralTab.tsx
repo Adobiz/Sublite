@@ -1,3 +1,4 @@
+import { AdvancedSettings } from './AdvancedSettings';
 import { useRef } from 'preact/hooks';
 import { MD3_SEED_OPTIONS } from '../../shared/constants';
 import { formatBytes } from '../../shared/formatters';
@@ -136,6 +137,18 @@ export function GeneralTab({
         />
       </label>
 
+      <label class="toggle-row">
+        <div>
+          <div class="card-title">进入 AI 时自动总结</div>
+          <div class="hint">点击「AI」时优先显示已有核心摘要，没有时才调用模型生成。</div>
+        </div>
+        <input
+          type="checkbox"
+          checked={settings.autoSummarizeOnOpen}
+          onChange={e => onPatchSettings({ autoSummarizeOnOpen: e.currentTarget.checked })}
+        />
+      </label>
+
       <div class="field">
         <label>AI 总结输出语言</label>
         <input
@@ -219,6 +232,7 @@ export function GeneralTab({
           <div class={`status ${backupNotice.ok ? 'ok' : 'err'}`}>{backupNotice.text}</div>
         )}
       </div>
+      <AdvancedSettings />
     </>
   );
 }

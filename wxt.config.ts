@@ -70,15 +70,6 @@ export default defineConfig({
         'http://localhost/*',
         'http://127.0.0.1/*',
       ],
-      declarative_net_request: {
-        rule_resources: [
-          {
-            id: 'bilibili_audio_headers',
-            enabled: true,
-            path: 'rules/bilibili-audio.json',
-          },
-        ],
-      },
     };
   },
 });

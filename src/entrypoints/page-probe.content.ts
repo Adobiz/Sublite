@@ -2,7 +2,7 @@ import type { PageProbeResponse } from '../shared/types';
 
 /**
  * Tiny MAIN-world passive probe.
- * Does zero work on page load — only reads in-memory player objects when the user
+ * Checks Bilibili mount readiness, but only reads player data when the user
  * actually opens Sublite and the isolated content script requests a probe.
  */
 export default defineContentScript({
@@ -13,6 +13,25 @@ export default defineContentScript({
     const win = window as unknown as Record<string, any>;
     if (win.__SUBLITE_PROBE_INSTALLED__) return;
     win.__SUBLITE_PROBE_INSTALLED__ = true;
+
+    // The player and window.load can both precede Vue hydration on Bilibili.
+    // Vue instance properties are only visible in MAIN, not the isolated world.
+    if (location.hostname === 'www.bilibili.com') {
+      const deadline = performance.now() + 30000;
+      const checkMount = () => {
+        const root = document.getElementById('app') as (HTMLElement & {
+          __vue__?: { _isMounted?: boolean };
+          __vue_app__?: unknown;
+        }) | null;
+        if (root && (root.__vue__?._isMounted || root.__vue_app__)) {
+          root.setAttribute('data-sublite-ready', '');
+          window.dispatchEvent(new Event('sublite:bili-ready'));
+        } else if (performance.now() < deadline) {
+          window.setTimeout(checkMount, 150);
+        }
+      };
+      checkMount();
+    }
 
     const collectYouTubeTimedtextUrls = (videoId?: string): string[] => {
       try {

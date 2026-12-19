@@ -1,3 +1,5 @@
+import { checkUpdates } from '../services/updates';
+import { clearBilibiliAudioHeaderRule } from '../services/bilibili-audio-rule';
 import {
   DEFAULT_COMPANION_URL,
   isCompanionReachable,
@@ -110,6 +112,9 @@ async function runTrackedLlmStream(
 }
 
 export default defineBackground(() => {
+  // Remove any temporary audio header rule left over from a terminated worker.
+  void clearBilibiliAudioHeaderRule();
+
   // Immediately attempt Chrome Sync auto-restore on install/reinstall
   chrome.runtime.onInstalled.addListener(() => {
     void loadSettings().catch(() => {});
@@ -124,6 +129,10 @@ export default defineBackground(() => {
       (async () => {
         try {
           switch (msg.type) {
+            case 'CHECK_UPDATES': {
+              sendResponse({ ok: true, data: await checkUpdates(msg.manual) });
+              return;
+            }
             case 'FETCH_JSON': {
               const res = await fetch(msg.url, { credentials: msg.credentials ?? 'omit' });
               if (!res.ok) throw new Error(`HTTP ${res.status}`);

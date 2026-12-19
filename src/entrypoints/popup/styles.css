@@ -1308,3 +1308,27 @@ body {
   color: var(--ok);
   font-weight: 500;
 }
+
+.sl-advanced.card-box { display: block; }
+.sl-advanced summary { cursor: pointer; }
+.sl-advanced > :not(summary) { margin-top: 8px; }
+.sl-directory-actions { display: flex; gap: 5px; }
+.sl-directory-actions .btn { padding: 0 9px; }
+
+.pop-version, .sl-updates summary { cursor: pointer; }
+.sl-version-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: #f05252;
+  vertical-align: middle;
+}
+.sl-update-body { display: flex; flex-direction: column; gap: 7px; }
+.sl-updates a:not(.btn), .sl-updates details summary { color: var(--accent); }
+.sl-updates a { text-decoration: none; }
+.sl-updates a:not(.btn):hover { text-decoration: underline; }
+.sl-updates .row:last-child { flex-wrap: wrap; }
+.sl-updates details[open] { width: 100%; }
+.sl-updates details div { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 160px; overflow: auto; margin-top: 6px; }

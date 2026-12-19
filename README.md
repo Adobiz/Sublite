@@ -31,7 +31,7 @@
 - [👋🏻 快速开始与浏览器支持](#-快速开始与浏览器支持)
   - [下载](#下载)
   - [安装与更新](#安装与更新)
-  - [本地构建与一键四包打包](#本地构建与一键四包打包)
+  - [本地构建与打包发布文件](#本地构建与打包发布文件)
 - [✨ 核心功能](#-核心功能)
   - [🎬 原生字幕秒开 & 无字幕 ASR 无缝兜底](#-原生字幕秒开--无字幕-asr-无缝兜底)
   - [✨ 上下文术语精校](#-上下文术语精校)
@@ -55,7 +55,7 @@
 
 打开视频页的「字幕列表」即可阅读已有字幕，无需 API Key。要转写音频或使用 AI 总结，请点击工具栏中的 Sublite 图标，配置对应服务。选择云端服务时，音频或文本会发送给你选定的服务商。
 
-> **v0.2.0 更新** · 总结和追问支持[数学公式](#数学公式与代码块)。本版还调整了 B 站分 P 视频的面板位置，并修复了 Chrome 安装时提示 `content.js` 编码无效的问题。
+> **v0.4.0 更新** · 按住字幕列表底部横条上下拖动，双击恢复默认高度。点击「AI」可直接提问。点击弹窗顶部版本号检查更新，Companion 可单独下载。
 
 ### 下载
 
@@ -64,17 +64,22 @@
 | Chrome | [![Chrome Version][chrome-version-shield]][release-link] | [GitHub Releases][release-link]（兼容 Brave / Arc / Vivaldi） |
 | Edge | [![Edge Version][edge-version-shield]][release-link] | [GitHub Releases][release-link]（Edge 专用包） |
 | Firefox | [![Firefox Version][firefox-version-shield]][release-link] | [GitHub Releases][release-link]（Firefox 128+ MV3） |
+| Companion | [v0.4.0][release-link] | [GitHub Releases][release-link]（可选本地桥接） |
 | Sources | [![Sources Version][sources-version-shield]][release-link] | [GitHub Releases][release-link]（完整源码审查归档） |
 
 ### 安装与更新
 
-在 [GitHub Releases][release-link] 的 **Assets** 中选择以 `-chrome.zip`、`-edge.zip` 或 `-firefox.zip` 结尾的文件并解压。浏览器安装包约 173 KB，解压后约 536 KB。`-sources.zip` 供开发者自行构建。暂未提供 Safari 安装包。
+点击顶部版本号或进入「设置」底部。默认在打开扩展弹窗时向 GitHub 查询最新正式版，每 24 小时最多自动查询一次。可随时关闭或手动检查。发现新版时，版本号旁会显示红点。扩展不会自动下载或覆盖文件。
+
+如需本地桥接，下载 `-companion.zip`，解压后按[启动说明](./companion/README.md)运行。设置页检测默认端口 18765 上的桥接版本。升级时请先停止旧服务，再启动新脚本。
+
+在 [GitHub Releases][release-link] 的 **Assets** 中选择以 `-chrome.zip`、`-edge.zip` 或 `-firefox.zip` 结尾的文件并解压。浏览器安装包约 177 KB，解压后约 548 KB。`-sources.zip` 供开发者自行构建。暂未提供 Safari 安装包。
 
 - **Chrome / Edge 首次安装** — 打开 `chrome://extensions` 或 `edge://extensions`，开启开发者模式，点击「加载已解压的扩展程序」，选择包含 `manifest.json` 的目录。
 - **Chrome / Edge 更新** — 将新版文件覆盖到原安装目录，在扩展管理页重新加载 Sublite，再刷新已打开的视频页。
 - **Firefox 128+** — 打开 `about:debugging#/runtime/this-firefox`，点击「临时载入附加组件」，选择 `manifest.json`。重启浏览器后需要重新载入。
 
-### 本地构建与一键四包打包
+### 本地构建与打包发布文件
 
 环境要求：Node.js 18+ 与 `pnpm`。
 
@@ -88,7 +93,7 @@ pnpm build          # Chrome (.output/chrome-mv3)
 pnpm build:edge     # Edge   (.output/edge-mv3)
 pnpm build:firefox  # Firefox 128+ (.output/firefox-mv3)
 
-# 一键打包 Chrome / Edge / Firefox / Sources 全部 4 个发布包（输出至 .output/*.zip）
+# 一键打包 Chrome / Edge / Firefox / Companion / Sources 全部 5 个发布包（输出至 .output/*.zip）
 pnpm zip:all
 ```
 
@@ -134,7 +139,7 @@ pnpm zip:all
 
 ### 🤖 流式 AI 总结与视频追问
 
-切换到 **「总结」** 标签页，内置三种高频克制模板与自由追问：
+点击 **「AI」** 后可以直接提问，也可以选择下方三种总结方式。默认不会自动调用模型。需要自动生成核心摘要时，在设置中开启「进入 AI 时自动总结」并保存。已有摘要会直接复用。
 
 - **核心摘要**：一句话结论 + 高信息密度核心要点
 - **时间线大纲**：按视频进度自动划分章节，每章附真实时间戳
@@ -249,12 +254,11 @@ Sublite/
 │   ├── Start-Sublite-Companion.bat      # Windows 零基础双击启动脚本
 │   └── README.md                # Companion 使用与参数说明
 ├── public/
-│   ├── icon.svg & icon/         # 极简矢量 Logo 与多尺寸图标
-│   └── rules/                   # MV3 declarativeNetRequest 音轨请求头规则
+│   └── icon.svg & icon/         # 极简矢量 Logo 与多尺寸图标
 ├── src/
 │   ├── entrypoints/
 │   │   ├── background.ts        # 纯事件驱动 Service Worker（流式代理 / 缓存 / 用量 / 桥接检测）
-│   │   ├── page-probe.content.ts# 被动 MAIN world 探测脚本（仅展开时响应）
+│   │   ├── page-probe.content.ts# 检测 B 站页面挂载状态，按需读取播放器信息
 │   │   ├── content/             # Shadow DOM 侧边栏组件（SubliteApp / ProfileMenu / TranscriptPanel / SummaryPanel）
 │   │   └── popup/               # 极简设置弹窗与零依赖 SVG 图表（PopupApp / UsageCharts / GeneralTab / UsageTab）
 │   ├── extractors/              # Bilibili（零依赖 WBI 签名）& YouTube（含 pot 恢复）提取器
@@ -274,7 +278,7 @@ pnpm dev:firefox    # Firefox MV3 开发热重载
 pnpm test           # 运行 Vitest 单元测试
 pnpm compile        # TypeScript 严格类型检查
 pnpm build:all      # 依次构建 Chrome / Edge / Firefox 生产包
-pnpm zip:all        # 一键打包 chrome / edge / firefox / sources 四个发布 ZIP
+pnpm zip:all        # 一键打包 chrome / edge / firefox / companion / sources 五个发布 ZIP
 ```
 
 ## 📜 开源协议
@@ -297,15 +301,15 @@ pnpm zip:all        # 一键打包 chrome / edge / firefox / sources 四个发�
 [image-banner]: ./assets/banner.svg
 [chinese-shield]: https://img.shields.io/badge/简体中文-4F46E5?style=flat-square
 [english-shield]: https://img.shields.io/badge/English-52525B?style=flat-square
-[version-shield]: https://img.shields.io/badge/version-0.2.0-4F46E5?style=flat-square
+[version-shield]: https://img.shields.io/badge/version-0.4.0-4F46E5?style=flat-square
 [chrome-shield]: https://img.shields.io/badge/Chrome-supported-4285F4?style=flat-square&logo=googlechrome&logoColor=white
 [edge-shield]: https://img.shields.io/badge/Edge-supported-0078D7?style=flat-square&logo=microsoftedge&logoColor=white
 [firefox-shield]: https://img.shields.io/badge/Firefox-128%2B-FF7139?style=flat-square&logo=firefoxbrowser&logoColor=white
-[chrome-version-shield]: https://img.shields.io/badge/Chrome%20Version-v0.2.0-D9A406?style=flat-square&labelColor=000000
-[edge-version-shield]: https://img.shields.io/badge/Edge%20Version-v0.2.0-0078D7?style=flat-square&labelColor=000000
-[firefox-version-shield]: https://img.shields.io/badge/Firefox%20Version-v0.2.0-E66000?style=flat-square&labelColor=000000
-[sources-version-shield]: https://img.shields.io/badge/Sources-v0.2.0-6366F1?style=flat-square&labelColor=000000
-[bundle-shield]: https://img.shields.io/badge/bundle-~536%20KB-10B981?style=flat-square
+[chrome-version-shield]: https://img.shields.io/badge/Chrome%20Version-v0.4.0-D9A406?style=flat-square&labelColor=000000
+[edge-version-shield]: https://img.shields.io/badge/Edge%20Version-v0.4.0-0078D7?style=flat-square&labelColor=000000
+[firefox-version-shield]: https://img.shields.io/badge/Firefox%20Version-v0.4.0-E66000?style=flat-square&labelColor=000000
+[sources-version-shield]: https://img.shields.io/badge/Sources-v0.4.0-6366F1?style=flat-square&labelColor=000000
+[bundle-shield]: https://img.shields.io/badge/bundle-~548%20KB-10B981?style=flat-square
 [mv3-shield]: https://img.shields.io/badge/Manifest-V3-6366F1?style=flat-square
 [stack-shield]: https://img.shields.io/badge/WXT%20%2B%20Preact-TypeScript-3178C6?style=flat-square
 [license-shield]: https://img.shields.io/badge/license-MIT-71717A?style=flat-square

@@ -107,6 +107,7 @@ export const DEFAULT_SETTINGS: SubliteSettings = {
   asrProfiles: [],
   llmProfiles: [],
   autoPolishAsr: false,
+  autoSummarizeOnOpen: false,
   enableAnimations: true,
   uiStyle: 'minimal',
   md3Seed: 'indigo',
