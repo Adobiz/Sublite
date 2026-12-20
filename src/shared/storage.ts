@@ -1,48 +1,66 @@
 import { DEFAULT_SETTINGS, STORAGE_KEY_META, STORAGE_KEY_SETTINGS } from './constants';
 import type {
+  AsrConfig,
   AsrProfile,
+  LlmConfig,
   LlmProfile,
   Md3SeedColor,
   Platform,
   SubliteSettings,
 } from './types';
 
+export interface PlatformMirrorClearState {
+  cache?: number;
+  usage?: number;
+}
+
 export interface StorageMeta {
   restoredPlatforms?: Partial<Record<Platform, boolean>>;
+  mirrorClearedPlatforms?: Partial<Record<Platform, PlatformMirrorClearState>>;
   cacheClearedAt?: number;
   usageClearedAt?: number;
 }
 
 const VALID_MD3_SEEDS = new Set(['indigo', 'sage', 'ocean', 'terracotta', 'rose']);
+const MAX_CUSTOM_HEADERS_LENGTH = 8192;
+const MAX_PROVIDER_OPTIONS_LENGTH = 8192;
+const MAX_TEMPERATURE_TEXT_LENGTH = 16;
 
-function normalizeAsrProfiles(raw: unknown): AsrProfile[] {
-  if (!Array.isArray(raw)) return [];
-  const seen = new Set<string>();
-  const out: AsrProfile[] = [];
-  for (const item of raw) {
-    if (!item || typeof item !== 'object') continue;
-    const p = item as Partial<AsrProfile>;
-    const id = typeof p.id === 'string' && p.id.trim() ? p.id.trim() : '';
-    const name = typeof p.name === 'string' && p.name.trim() ? p.name.trim() : '';
-    if (!id || !name || seen.has(id) || !p.config || typeof p.config !== 'object') continue;
-    seen.add(id);
-    out.push({
-      id,
-      name: name.slice(0, 40),
-      config: { ...DEFAULT_SETTINGS.asr, ...p.config },
-      updatedAt: Number(p.updatedAt) || Date.now(),
-    });
-  }
-  return out.slice(0, 20);
+function normalizeAsrConfig(raw: unknown): AsrConfig {
+  const source = raw && typeof raw === 'object' ? (raw as Partial<AsrConfig>) : {};
+  return { ...DEFAULT_SETTINGS.asr, ...source };
 }
 
-function normalizeLlmProfiles(raw: unknown): LlmProfile[] {
+function normalizeLlmConfig(raw: unknown): LlmConfig {
+  const source = raw && typeof raw === 'object' ? (raw as Partial<LlmConfig>) : {};
+  const merged = { ...DEFAULT_SETTINGS.llm, ...source };
+  return {
+    ...merged,
+    temperature:
+      typeof merged.temperature === 'string'
+        ? merged.temperature.slice(0, MAX_TEMPERATURE_TEXT_LENGTH)
+        : '',
+    providerOptions:
+      typeof merged.providerOptions === 'string'
+        ? merged.providerOptions.slice(0, MAX_PROVIDER_OPTIONS_LENGTH)
+        : '',
+    customHeaders:
+      typeof merged.customHeaders === 'string'
+        ? merged.customHeaders.slice(0, MAX_CUSTOM_HEADERS_LENGTH)
+        : '',
+  };
+}
+
+function normalizeProfiles<TConfig>(
+  raw: unknown,
+  normalizeConfig: (cfg: unknown) => TConfig,
+): Array<{ id: string; name: string; config: TConfig; updatedAt: number }> {
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
-  const out: LlmProfile[] = [];
+  const out: Array<{ id: string; name: string; config: TConfig; updatedAt: number }> = [];
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
-    const p = item as Partial<LlmProfile>;
+    const p = item as { id?: unknown; name?: unknown; config?: unknown; updatedAt?: unknown };
     const id = typeof p.id === 'string' && p.id.trim() ? p.id.trim() : '';
     const name = typeof p.name === 'string' && p.name.trim() ? p.name.trim() : '';
     if (!id || !name || seen.has(id) || !p.config || typeof p.config !== 'object') continue;
@@ -50,19 +68,20 @@ function normalizeLlmProfiles(raw: unknown): LlmProfile[] {
     out.push({
       id,
       name: name.slice(0, 40),
-      config: { ...DEFAULT_SETTINGS.llm, ...p.config },
+      config: normalizeConfig(p.config),
       updatedAt: Number(p.updatedAt) || Date.now(),
     });
+    if (out.length >= 20) break;
   }
-  return out.slice(0, 20);
+  return out;
 }
 
 export function mergeSettings(raw: Partial<SubliteSettings> | undefined): SubliteSettings {
   if (!raw || typeof raw !== 'object') {
     return structuredClone(DEFAULT_SETTINGS);
   }
-  const asrProfiles = normalizeAsrProfiles(raw.asrProfiles);
-  const llmProfiles = normalizeLlmProfiles(raw.llmProfiles);
+  const asrProfiles: AsrProfile[] = normalizeProfiles(raw.asrProfiles, normalizeAsrConfig);
+  const llmProfiles: LlmProfile[] = normalizeProfiles(raw.llmProfiles, normalizeLlmConfig);
   const activeAsrProfileId =
     typeof raw.activeAsrProfileId === 'string' &&
     asrProfiles.some((p) => p.id === raw.activeAsrProfileId)
@@ -75,8 +94,8 @@ export function mergeSettings(raw: Partial<SubliteSettings> | undefined): Sublit
       : undefined;
 
   return {
-    asr: { ...DEFAULT_SETTINGS.asr, ...(raw.asr ?? {}) },
-    llm: { ...DEFAULT_SETTINGS.llm, ...(raw.llm ?? {}) },
+    asr: normalizeAsrConfig(raw.asr),
+    llm: normalizeLlmConfig(raw.llm),
     asrProfiles,
     llmProfiles,
     activeAsrProfileId,
@@ -102,14 +121,14 @@ export function stripSettingsSecrets(settings: SubliteSettings): SubliteSettings
   return {
     ...settings,
     asr: { ...settings.asr, apiKey: '' },
-    llm: { ...settings.llm, apiKey: '' },
+    llm: { ...settings.llm, apiKey: '', customHeaders: '' },
     asrProfiles: settings.asrProfiles.map((p) => ({
       ...p,
       config: { ...p.config, apiKey: '' },
     })),
     llmProfiles: settings.llmProfiles.map((p) => ({
       ...p,
-      config: { ...p.config, apiKey: '' },
+      config: { ...p.config, apiKey: '', customHeaders: '' },
     })),
   };
 }
@@ -133,11 +152,14 @@ async function setSyncSafe(items: Record<string, unknown>): Promise<void> {
   }
 }
 
-export async function loadSettings(): Promise<SubliteSettings> {
+export async function loadSettingsWithPresence(): Promise<{
+  settings: SubliteSettings;
+  hasStored: boolean;
+}> {
   const result = await chrome.storage.local.get(STORAGE_KEY_SETTINGS);
   const localRaw = result[STORAGE_KEY_SETTINGS] as Partial<SubliteSettings> | undefined;
   if (localRaw && typeof localRaw === 'object') {
-    return mergeSettings(localRaw);
+    return { settings: mergeSettings(localRaw), hasStored: true };
   }
 
   // Auto-restore from Chrome Sync when local storage is empty (e.g. after reinstall)
@@ -145,10 +167,15 @@ export async function loadSettings(): Promise<SubliteSettings> {
   if (syncRaw && typeof syncRaw === 'object') {
     const restored = mergeSettings(syncRaw);
     await chrome.storage.local.set({ [STORAGE_KEY_SETTINGS]: restored }).catch(() => {});
-    return restored;
+    return { settings: restored, hasStored: true };
   }
 
-  return mergeSettings(undefined);
+  return { settings: mergeSettings(undefined), hasStored: false };
+}
+
+export async function loadSettings(): Promise<SubliteSettings> {
+  const { settings } = await loadSettingsWithPresence();
+  return settings;
 }
 
 export async function hasStoredSettings(): Promise<boolean> {
@@ -160,10 +187,12 @@ export async function hasStoredSettings(): Promise<boolean> {
   return Boolean(syncRaw && typeof syncRaw === 'object');
 }
 
-export async function saveSettings(settings: SubliteSettings): Promise<void> {
+export async function saveSettings(settings: SubliteSettings): Promise<SubliteSettings> {
   const normalized = mergeSettings(settings);
   await chrome.storage.local.set({ [STORAGE_KEY_SETTINGS]: normalized });
-  await setSyncSafe({ [STORAGE_KEY_SETTINGS]: normalized });
+  // Sync mirror is best-effort and must not block local UI/background completion
+  void setSyncSafe({ [STORAGE_KEY_SETTINGS]: normalized });
+  return normalized;
 }
 
 /**
@@ -182,13 +211,15 @@ export async function restoreSettingsFromMirrorIfEmpty(
 }
 
 export async function loadStorageMeta(): Promise<StorageMeta> {
-  const localRes: Record<string, unknown> = await chrome.storage.local
-    .get(STORAGE_KEY_META)
-    .catch(() => ({}));
+  const [localRes, syncMetaRaw] = await Promise.all([
+    chrome.storage.local.get(STORAGE_KEY_META).catch(() => ({} as Record<string, unknown>)),
+    getSyncSafe<StorageMeta>(STORAGE_KEY_META),
+  ]);
   const localMeta = (localRes[STORAGE_KEY_META] as StorageMeta | undefined) ?? {};
-  const syncMeta = (await getSyncSafe<StorageMeta>(STORAGE_KEY_META)) ?? {};
+  const syncMeta = syncMetaRaw ?? {};
   return {
     restoredPlatforms: { ...(localMeta.restoredPlatforms ?? {}) },
+    mirrorClearedPlatforms: { ...(localMeta.mirrorClearedPlatforms ?? {}) },
     cacheClearedAt: Math.max(localMeta.cacheClearedAt ?? 0, syncMeta.cacheClearedAt ?? 0) || undefined,
     usageClearedAt: Math.max(localMeta.usageClearedAt ?? 0, syncMeta.usageClearedAt ?? 0) || undefined,
   };
@@ -199,6 +230,20 @@ export async function updateStorageMeta(
   syncTimestamps = false,
 ): Promise<StorageMeta> {
   const current = await loadStorageMeta();
+  const mergedMirrorCleared: Partial<Record<Platform, PlatformMirrorClearState>> = {
+    ...(current.mirrorClearedPlatforms ?? {}),
+  };
+  if (patch.mirrorClearedPlatforms) {
+    for (const [platform, state] of Object.entries(patch.mirrorClearedPlatforms) as Array<
+      [Platform, PlatformMirrorClearState | undefined]
+    >) {
+      if (!state) continue;
+      mergedMirrorCleared[platform] = {
+        ...(mergedMirrorCleared[platform] ?? {}),
+        ...state,
+      };
+    }
+  }
   const next: StorageMeta = {
     ...current,
     ...patch,
@@ -206,16 +251,22 @@ export async function updateStorageMeta(
       ...(current.restoredPlatforms ?? {}),
       ...(patch.restoredPlatforms ?? {}),
     },
+    mirrorClearedPlatforms: mergedMirrorCleared,
   };
-  await chrome.storage.local.set({ [STORAGE_KEY_META]: next }).catch(() => {});
+  const writes: Promise<unknown>[] = [
+    chrome.storage.local.set({ [STORAGE_KEY_META]: next }).catch(() => {}),
+  ];
   if (syncTimestamps) {
-    await setSyncSafe({
-      [STORAGE_KEY_META]: {
-        cacheClearedAt: next.cacheClearedAt,
-        usageClearedAt: next.usageClearedAt,
-      },
-    });
+    writes.push(
+      setSyncSafe({
+        [STORAGE_KEY_META]: {
+          cacheClearedAt: next.cacheClearedAt,
+          usageClearedAt: next.usageClearedAt,
+        },
+      }),
+    );
   }
+  await Promise.all(writes);
   return next;
 }
 

@@ -1,0 +1,208 @@
+/* ==========================================================================
+   Shared Material Design 3 (Material You) seed palettes (--md-* tonal tokens).
+   Imported by BOTH the content-script shadow stylesheet and the popup
+   stylesheet, so every selector here must resolve identically in both:
+   - Light palettes use bare attribute selectors that match either the
+     popup's document root or the content script's .sl-root host element.
+   - Dark palettes come in two flavors: [data-theme="dark"] for the content
+     script (explicit attribute set by React) and a prefers-color-scheme
+     media query scoped to :root for the popup document. The :root scoping
+     keeps the media query from darkening the content script when the OS is
+     dark but the host page is light.
+   Source order matters: light blocks first, dark blocks last, so the
+   original specificity/order relationships are preserved.
+   ========================================================================== */
+
+/* Default seed (indigo) — light */
+[data-style="md3"] {
+  --md-surface: #fbf8ff;
+  --md-surface-low: #f5f2fa;
+  --md-surface-container: #efebf7;
+  --md-surface-high: #e8e3f2;
+  --md-primary: #4b50b8;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #e0e0ff;
+  --md-on-primary-container: #0b0e64;
+  --md-outline-variant: #c7c5d6;
+}
+
+/* Sage seed — light */
+[data-style="md3"][data-md3-seed="sage"] {
+  --md-surface: #f6fbf4;
+  --md-surface-low: #eff5ee;
+  --md-surface-container: #e8efe7;
+  --md-surface-high: #e1e9e0;
+  --md-primary: #2d6a4f;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #c2f0d3;
+  --md-on-primary-container: #052114;
+  --md-outline-variant: #bfc9c0;
+}
+
+/* Ocean seed — light */
+[data-style="md3"][data-md3-seed="ocean"] {
+  --md-surface: #f5fafc;
+  --md-surface-low: #eef5f8;
+  --md-surface-container: #e6eff3;
+  --md-surface-high: #dee9ee;
+  --md-primary: #00677f;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #b9eaff;
+  --md-on-primary-container: #001f28;
+  --md-outline-variant: #bfc8cc;
+}
+
+/* Terracotta seed — light */
+[data-style="md3"][data-md3-seed="terracotta"] {
+  --md-surface: #fff8f5;
+  --md-surface-low: #fcf1ec;
+  --md-surface-container: #f5eae4;
+  --md-surface-high: #efe2db;
+  --md-primary: #994624;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #ffdbce;
+  --md-on-primary-container: #370e00;
+  --md-outline-variant: #d8c2b9;
+}
+
+/* Rose seed — light */
+[data-style="md3"][data-md3-seed="rose"] {
+  --md-surface: #fff8f8;
+  --md-surface-low: #fcf0f3;
+  --md-surface-container: #f6e9ec;
+  --md-surface-high: #efe1e5;
+  --md-primary: #984061;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #ffd9e2;
+  --md-on-primary-container: #3e001d;
+  --md-outline-variant: #d5c2c6;
+}
+
+/* Default seed (indigo) — dark, content script (explicit theme attribute) */
+[data-style="md3"][data-theme="dark"] {
+  --md-surface: #13131a;
+  --md-surface-low: #1a1a23;
+  --md-surface-container: #20202b;
+  --md-surface-high: #2a2a37;
+  --md-primary: #bec2ff;
+  --md-on-primary: #1b1e80;
+  --md-primary-container: #33389e;
+  --md-on-primary-container: #e0e0ff;
+  --md-outline-variant: #464656;
+}
+
+/* Sage seed — dark, content script */
+[data-style="md3"][data-theme="dark"][data-md3-seed="sage"] {
+  --md-surface: #101511;
+  --md-surface-low: #171d18;
+  --md-surface-container: #1c231d;
+  --md-surface-high: #262d27;
+  --md-primary: #97d5b0;
+  --md-on-primary: #003922;
+  --md-primary-container: #105137;
+  --md-on-primary-container: #c2f0d3;
+  --md-outline-variant: #414942;
+}
+
+/* Ocean seed — dark, content script */
+[data-style="md3"][data-theme="dark"][data-md3-seed="ocean"] {
+  --md-surface: #0f1417;
+  --md-surface-low: #171d20;
+  --md-surface-container: #1b2226;
+  --md-surface-high: #252c30;
+  --md-primary: #84d2ed;
+  --md-on-primary: #003544;
+  --md-primary-container: #004e61;
+  --md-on-primary-container: #b9eaff;
+  --md-outline-variant: #40484c;
+}
+
+/* Terracotta seed — dark, content script */
+[data-style="md3"][data-theme="dark"][data-md3-seed="terracotta"] {
+  --md-surface: #1a120f;
+  --md-surface-low: #221916;
+  --md-surface-container: #271e1a;
+  --md-surface-high: #322824;
+  --md-primary: #ffb59a;
+  --md-on-primary: #5b1b00;
+  --md-primary-container: #7b2f0f;
+  --md-on-primary-container: #ffdbce;
+  --md-outline-variant: #53433d;
+}
+
+/* Rose seed — dark, content script */
+[data-style="md3"][data-theme="dark"][data-md3-seed="rose"] {
+  --md-surface: #191114;
+  --md-surface-low: #22191c;
+  --md-surface-container: #271d20;
+  --md-surface-high: #32282b;
+  --md-primary: #ffb0c8;
+  --md-on-primary: #5e1133;
+  --md-primary-container: #7b2949;
+  --md-on-primary-container: #ffd9e2;
+  --md-outline-variant: #514347;
+}
+
+/* Dark, popup document (follows OS color scheme; :root never matches the
+   content script's shadow-root element) */
+@media (prefers-color-scheme: dark) {
+  :root[data-style="md3"] {
+    --md-surface: #13131a;
+    --md-surface-low: #1a1a23;
+    --md-surface-container: #20202b;
+    --md-surface-high: #2a2a37;
+    --md-primary: #bec2ff;
+    --md-on-primary: #1b1e80;
+    --md-primary-container: #33389e;
+    --md-on-primary-container: #e0e0ff;
+    --md-outline-variant: #464656;
+  }
+
+  :root[data-style="md3"][data-md3-seed="sage"] {
+    --md-surface: #101511;
+    --md-surface-low: #171d18;
+    --md-surface-container: #1c231d;
+    --md-surface-high: #262d27;
+    --md-primary: #97d5b0;
+    --md-on-primary: #003922;
+    --md-primary-container: #105137;
+    --md-on-primary-container: #c2f0d3;
+    --md-outline-variant: #414942;
+  }
+
+  :root[data-style="md3"][data-md3-seed="ocean"] {
+    --md-surface: #0f1417;
+    --md-surface-low: #171d20;
+    --md-surface-container: #1b2226;
+    --md-surface-high: #252c30;
+    --md-primary: #84d2ed;
+    --md-on-primary: #003544;
+    --md-primary-container: #004e61;
+    --md-on-primary-container: #b9eaff;
+    --md-outline-variant: #40484c;
+  }
+
+  :root[data-style="md3"][data-md3-seed="terracotta"] {
+    --md-surface: #1a120f;
+    --md-surface-low: #221916;
+    --md-surface-container: #271e1a;
+    --md-surface-high: #322824;
+    --md-primary: #ffb59a;
+    --md-on-primary: #5b1b00;
+    --md-primary-container: #7b2f0f;
+    --md-on-primary-container: #ffdbce;
+    --md-outline-variant: #53433d;
+  }
+
+  :root[data-style="md3"][data-md3-seed="rose"] {
+    --md-surface: #191114;
+    --md-surface-low: #22191c;
+    --md-surface-container: #271d20;
+    --md-surface-high: #32282b;
+    --md-primary: #ffb0c8;
+    --md-on-primary: #5e1133;
+    --md-primary-container: #7b2949;
+    --md-on-primary-container: #ffd9e2;
+    --md-outline-variant: #514347;
+  }
+}

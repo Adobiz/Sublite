@@ -13,6 +13,23 @@ const MAX_RECENT_EVENTS = 50;
 const MAX_DAILY_BUCKETS = 30;
 const SYNC_KEY_USAGE_SUMMARY = 'sublite_usage_summary_v1';
 
+// In-memory cache within the current runtime (e.g. background service worker)
+// avoids re-reading and re-normalizing the entire store on every usage event.
+let cachedUsageStore: UsageStore | null = null;
+let storageChangeHooked = false;
+
+function ensureStorageInvalidation() {
+  if (storageChangeHooked || typeof chrome === 'undefined' || !chrome.storage?.onChanged) return;
+  storageChangeHooked = true;
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName === 'local' && changes[STORAGE_KEY_USAGE]) {
+      cachedUsageStore = changes[STORAGE_KEY_USAGE].newValue
+        ? normalizeUsageStore(changes[STORAGE_KEY_USAGE].newValue)
+        : createEmptyUsageStore();
+    }
+  });
+}
+
 export function formatLocalDateKey(timestamp: number): string {
   const d = new Date(timestamp);
   const y = d.getFullYear();
@@ -21,7 +38,7 @@ export function formatLocalDateKey(timestamp: number): string {
   return `${y}-${m}-${day}`;
 }
 
-export function createEmptyDailyBucket(date: string): DailyUsageBucket {
+function createEmptyDailyBucket(date: string): DailyUsageBucket {
   return {
     date,
     llmTokens: 0,
@@ -84,8 +101,9 @@ function pruneDailyBuckets(
   byDay: Record<string, DailyUsageBucket>,
   maxDays = MAX_DAILY_BUCKETS,
 ): Record<string, DailyUsageBucket> {
-  const keys = Object.keys(byDay).sort();
+  const keys = Object.keys(byDay);
   if (keys.length <= maxDays) return byDay;
+  keys.sort();
   const keep = keys.slice(keys.length - maxDays);
   const next: Record<string, DailyUsageBucket> = {};
   for (const k of keep) {
@@ -226,11 +244,15 @@ function makeBucketKey(kind: UsageKind, provider: string, model: string): string
 }
 
 export async function loadUsageStore(): Promise<UsageStore> {
+  ensureStorageInvalidation();
+  if (cachedUsageStore) return cachedUsageStore;
+
   try {
     const localRes = await chrome.storage.local.get(STORAGE_KEY_USAGE);
     const localRaw = localRes?.[STORAGE_KEY_USAGE];
     if (localRaw && typeof localRaw === 'object') {
-      return normalizeUsageStore(localRaw);
+      cachedUsageStore = normalizeUsageStore(localRaw);
+      return cachedUsageStore;
     }
 
     // Auto-restore summary from Chrome Sync if local storage was wiped
@@ -241,6 +263,7 @@ export async function loadUsageStore(): Promise<UsageStore> {
       const syncRaw = syncRes[SYNC_KEY_USAGE_SUMMARY];
       if (syncRaw && typeof syncRaw === 'object') {
         const restored = normalizeUsageStore(syncRaw);
+        cachedUsageStore = restored;
         await chrome.storage.local.set({ [STORAGE_KEY_USAGE]: restored }).catch(() => {});
         return restored;
       }
@@ -248,24 +271,22 @@ export async function loadUsageStore(): Promise<UsageStore> {
   } catch {
     // Ignore
   }
-  return createEmptyUsageStore();
+  cachedUsageStore = createEmptyUsageStore();
+  return cachedUsageStore;
 }
 
 async function persistUsageStore(store: UsageStore): Promise<void> {
+  cachedUsageStore = store;
   await chrome.storage.local.set({ [STORAGE_KEY_USAGE]: store }).catch(() => {});
-  // Save compact summary (byModel + last 14 days byDay, well under 8 KB sync limit)
-  try {
-    if (chrome.storage?.sync) {
-      const compact: UsageStore = {
-        updatedAt: store.updatedAt,
-        byModel: store.byModel,
-        byDay: pruneDailyBuckets(store.byDay, 14),
-        recent: [],
-      };
-      await chrome.storage.sync.set({ [SYNC_KEY_USAGE_SUMMARY]: compact });
-    }
-  } catch {
-    // Ignore sync quota errors
+  // Fire-and-forget compact Chrome Sync backup (well under 8 KB quota) so it never adds latency
+  if (chrome.storage?.sync) {
+    const compact: UsageStore = {
+      updatedAt: store.updatedAt,
+      byModel: store.byModel,
+      byDay: pruneDailyBuckets(store.byDay, 14),
+      recent: [],
+    };
+    void chrome.storage.sync.set({ [SYNC_KEY_USAGE_SUMMARY]: compact }).catch(() => {});
   }
 }
 
@@ -283,9 +304,7 @@ export interface RecordUsageInput {
   videoTitle?: string;
 }
 
-export async function recordUsageEvent(input: RecordUsageInput): Promise<UsageStore> {
-  const store = await loadUsageStore();
-  const now = Date.now();
+function applyUsageEvent(store: UsageStore, input: RecordUsageInput, now: number): void {
   const inputTokens = Math.max(0, Math.round(input.inputTokens || 0));
   const outputTokens = Math.max(0, Math.round(input.outputTokens || 0));
   const totalTokens = Math.max(
@@ -348,9 +367,21 @@ export async function recordUsageEvent(input: RecordUsageInput): Promise<UsageSt
 
   store.recent = [event, ...store.recent].slice(0, MAX_RECENT_EVENTS);
   store.updatedAt = now;
+}
 
+export async function recordUsageEvents(inputs: RecordUsageInput[]): Promise<UsageStore> {
+  const store = await loadUsageStore();
+  if (inputs.length === 0) return store;
+  const now = Date.now();
+  for (const input of inputs) {
+    applyUsageEvent(store, input, now);
+  }
   await persistUsageStore(store);
   return store;
+}
+
+export async function recordUsageEvent(input: RecordUsageInput): Promise<UsageStore> {
+  return recordUsageEvents([input]);
 }
 
 /**
@@ -447,17 +478,17 @@ export async function mergeUsageStore(incomingRaw: UsageStore | undefined): Prom
   return changed;
 }
 
-export async function clearUsageStore(): Promise<void> {
+export async function clearUsageStore(): Promise<UsageStore> {
   const empty = createEmptyUsageStore();
-  await chrome.storage.local.set({ [STORAGE_KEY_USAGE]: empty }).catch(() => {});
-  try {
-    if (chrome.storage?.sync) {
-      await chrome.storage.sync.remove(SYNC_KEY_USAGE_SUMMARY);
-    }
-  } catch {
-    // Ignore
-  }
-  await updateStorageMeta({ usageClearedAt: Date.now() }, true);
+  cachedUsageStore = empty;
+  await Promise.all([
+    chrome.storage.local.set({ [STORAGE_KEY_USAGE]: empty }).catch(() => {}),
+    chrome.storage?.sync
+      ? chrome.storage.sync.remove(SYNC_KEY_USAGE_SUMMARY).catch(() => {})
+      : Promise.resolve(),
+    updateStorageMeta({ usageClearedAt: Date.now() }, true),
+  ]);
+  return empty;
 }
 
 export function formatTokenCount(tokens: number): string {

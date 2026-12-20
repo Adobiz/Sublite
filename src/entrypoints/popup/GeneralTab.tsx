@@ -204,7 +204,7 @@ export function GeneralTab({
       <div class="card-box">
         <div class="card-title">卸载重装自动恢复 & 本地备份</div>
         <div class="hint">
-          已启用固定扩展 ID、Chrome 同步与站点本地镜像：重装后打开 B站/YouTube 会自动恢复字幕记录与基础配置（出于安全，API Key 不存入网页端，建议登录 Chrome 同步或导出 JSON 完整备份）。
+          已启用固定扩展 ID、Chrome 同步与站点本地镜像：重装后打开 B站/YouTube 会自动恢复字幕记录与基础配置（出于安全，API Key 与自定义请求头不存入网页端，建议登录 Chrome 同步或导出 JSON 完整备份）。
         </div>
         <div class="row" style={{ marginTop: '4px' }}>
           <button type="button" class="btn" onClick={onExportBackup}>

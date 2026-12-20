@@ -1,7 +1,9 @@
 import { Updates, useUpdates } from './Updates';
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ASR_PRESETS, DEFAULT_SETTINGS, LLM_PRESETS } from '../../shared/constants';
 import { formatBytes } from '../../shared/formatters';
+import { parseCustomHeaders } from '../../shared/llm-headers';
+import { parseProviderOptions, parseTemperature } from '../../shared/llm-options';
 import { loadSettings, saveSettings } from '../../shared/storage';
 import type {
   AsrProfile,
@@ -31,20 +33,17 @@ const EMPTY_CACHE_STATS: CacheStats = {
   settingsBytes: 0,
 };
 
-function makeDefaultAsrProfileName(cfg: SubliteSettings['asr']): string {
-  const providerShort = ASR_PRESETS[cfg.preset].label.split('（')[0].trim();
-  const modelShort = cfg.model.includes('/')
-    ? cfg.model.slice(cfg.model.lastIndexOf('/') + 1)
-    : cfg.model;
-  return modelShort ? `${providerShort} · ${modelShort}` : providerShort;
-}
-
-function makeDefaultLlmProfileName(cfg: SubliteSettings['llm']): string {
-  const providerShort = LLM_PRESETS[cfg.preset].label.split('（')[0].split('(')[0].trim();
-  const modelShort = cfg.model.includes('/')
-    ? cfg.model.slice(cfg.model.lastIndexOf('/') + 1)
-    : cfg.model;
-  return modelShort || providerShort;
+function makeDefaultProfileName(
+  presetLabel: string,
+  model: string,
+  withProvider: boolean,
+): string {
+  const providerShort = presetLabel.split('（')[0].split('(')[0].trim();
+  const modelShort = model.includes('/')
+    ? model.slice(model.lastIndexOf('/') + 1)
+    : model;
+  if (!modelShort) return providerShort;
+  return withProvider ? `${providerShort} · ${modelShort}` : modelShort;
 }
 
 export function PopupApp() {
@@ -187,10 +186,10 @@ export function PopupApp() {
   const openSaveProfilePrompt = (kind: 'asr' | 'llm') => {
     if (kind === 'asr') {
       const current = settings.asrProfiles.find((p) => p.id === settings.activeAsrProfileId);
-      setProfileNameDraft(current?.name || makeDefaultAsrProfileName(settings.asr));
+      setProfileNameDraft(current?.name || makeDefaultProfileName(ASR_PRESETS[settings.asr.preset].label, settings.asr.model, true));
     } else {
       const current = settings.llmProfiles.find((p) => p.id === settings.activeLlmProfileId);
-      setProfileNameDraft(current?.name || makeDefaultLlmProfileName(settings.llm));
+      setProfileNameDraft(current?.name || makeDefaultProfileName(LLM_PRESETS[settings.llm.preset].label, settings.llm.model, false));
     }
     setSavingProfileFor(kind);
   };
@@ -200,7 +199,7 @@ export function PopupApp() {
     if (!savingProfileFor) return;
     const now = Date.now();
     if (savingProfileFor === 'asr') {
-      const name = (profileNameDraft.trim() || makeDefaultAsrProfileName(settings.asr)).slice(0, 40);
+      const name = (profileNameDraft.trim() || makeDefaultProfileName(ASR_PRESETS[settings.asr.preset].label, settings.asr.model, true)).slice(0, 40);
       const existing = settings.asrProfiles.find((p) => p.name === name);
       const id = existing?.id ?? `asr_${now}_${Math.random().toString(36).slice(2, 6)}`;
       const profile: AsrProfile = { id, name, config: { ...settings.asr }, updatedAt: now };
@@ -210,7 +209,7 @@ export function PopupApp() {
       setSavingProfileFor(null);
       await commitSettings({ ...settings, asrProfiles, activeAsrProfileId: id }, `✓ 已保存「${name}」`);
     } else {
-      const name = (profileNameDraft.trim() || makeDefaultLlmProfileName(settings.llm)).slice(0, 40);
+      const name = (profileNameDraft.trim() || makeDefaultProfileName(LLM_PRESETS[settings.llm.preset].label, settings.llm.model, false)).slice(0, 40);
       const existing = settings.llmProfiles.find((p) => p.name === name);
       const id = existing?.id ?? `llm_${now}_${Math.random().toString(36).slice(2, 6)}`;
       const profile: LlmProfile = { id, name, config: { ...settings.llm }, updatedAt: now };
@@ -363,6 +362,35 @@ export function PopupApp() {
       // Ignore
     }
   };
+
+  // Validate LLM free-form fields only when their own string value changes,
+  // so typing unrelated fields doesn't re-parse JSON on every render.
+  const llmTemperatureError = useMemo(() => {
+    try {
+      parseTemperature(settings.llm.temperature);
+      return '';
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+  }, [settings.llm.temperature]);
+
+  const llmProviderOptionsError = useMemo(() => {
+    try {
+      parseProviderOptions(settings.llm.providerOptions);
+      return '';
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+  }, [settings.llm.providerOptions]);
+
+  const llmHeadersError = useMemo(() => {
+    try {
+      parseCustomHeaders(settings.llm.customHeaders);
+      return '';
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+  }, [settings.llm.customHeaders]);
 
   if (!loaded) return null;
 
@@ -574,6 +602,79 @@ export function PopupApp() {
                   }))
                 }
               />
+            </div>
+
+            <div class="field">
+              <label>温度（可选）</label>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder="留空使用默认（总结/追问 0.3，精校 0.1）"
+                value={settings.llm.temperature}
+                onInput={(e) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    llm: { ...prev.llm, temperature: (e.target as HTMLInputElement).value },
+                  }))
+                }
+              />
+              {llmTemperatureError ? (
+                <span class="hint err">{llmTemperatureError}</span>
+              ) : (
+                <span class="hint">范围 0–2，留空时使用各功能的默认温度。</span>
+              )}
+            </div>
+
+            <div class="field">
+              <label>提供商选项（可选）</label>
+              <textarea
+                rows={4}
+                spellcheck={false}
+                placeholder={'{\n  "thinking": {\n    "type": "disabled"\n  }\n}'}
+                value={settings.llm.providerOptions}
+                onInput={(e) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    llm: {
+                      ...prev.llm,
+                      providerOptions: (e.target as HTMLTextAreaElement).value,
+                    },
+                  }))
+                }
+              />
+              {llmProviderOptionsError ? (
+                <span class="hint err">{llmProviderOptionsError}</span>
+              ) : (
+                <span class="hint">
+                  JSON 对象，会合并到每次 LLM 请求体，例如关闭深度思考。
+                </span>
+              )}
+            </div>
+
+            <div class="field">
+              <label>请求头（可选）</label>
+              <textarea
+                rows={3}
+                spellcheck={false}
+                placeholder={'{\n  "x-opencode-session": "x-opencode-session"\n}'}
+                value={settings.llm.customHeaders}
+                onInput={(e) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    llm: {
+                      ...prev.llm,
+                      customHeaders: (e.target as HTMLTextAreaElement).value,
+                    },
+                  }))
+                }
+              />
+              {llmHeadersError ? (
+                <span class="hint err">{llmHeadersError}</span>
+              ) : (
+                <span class="hint">
+                  JSON 对象（也兼容每行「Name: value」），用于连接测试、总结、追问与精校；不会写入网页端镜像或脱敏备份。
+                </span>
+              )}
             </div>
 
             <div class="row">

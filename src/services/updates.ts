@@ -2,7 +2,8 @@ import { autoKey, day, parseRelease, type Release } from '../shared/releases';
 
 const lastAttempt = 'sublite.releaseAttempt';
 const cache = 'sublite.latestRelease';
-let pending: Promise<Release | null> | undefined;
+let pendingAuto: Promise<Release | null> | undefined;
+let pendingManual: Promise<Release | null> | undefined;
 
 async function check(manual: boolean) {
   const store = chrome.storage.local;
@@ -29,6 +30,14 @@ async function check(manual: boolean) {
 }
 
 export function checkUpdates(manual: boolean) {
-  if (!pending) pending = check(manual).finally(() => { pending = undefined; });
-  return pending;
+  if (manual) {
+    if (!pendingManual) {
+      pendingManual = check(true).finally(() => { pendingManual = undefined; });
+    }
+    return pendingManual;
+  }
+  if (!pendingAuto) {
+    pendingAuto = check(false).finally(() => { pendingAuto = undefined; });
+  }
+  return pendingAuto;
 }

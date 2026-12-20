@@ -55,7 +55,7 @@
 
 打开视频页的「字幕列表」即可阅读已有字幕，无需 API Key。要转写音频或使用 AI 总结，请点击工具栏中的 Sublite 图标，配置对应服务。选择云端服务时，音频或文本会发送给你选定的服务商。
 
-> **v0.4.0 更新** · 按住字幕列表底部横条上下拖动，双击恢复默认高度。点击「AI」可直接提问。点击弹窗顶部版本号检查更新，Companion 可单独下载。
+> **v0.5.0 更新** · 新增 OpenCode Go 内置预设及温度、提供商选项、自定义请求头配置；KaTeX 移至后台按需渲染，视频页注入脚本瘦身 70%（~106 KB）；字幕跟随、流式总结与 Companion 分片转录全面提速。
 
 ### 下载
 
@@ -64,7 +64,7 @@
 | Chrome | [![Chrome Version][chrome-version-shield]][release-link] | [GitHub Releases][release-link]（兼容 Brave / Arc / Vivaldi） |
 | Edge | [![Edge Version][edge-version-shield]][release-link] | [GitHub Releases][release-link]（Edge 专用包） |
 | Firefox | [![Firefox Version][firefox-version-shield]][release-link] | [GitHub Releases][release-link]（Firefox 128+ MV3） |
-| Companion | [v0.4.0][release-link] | [GitHub Releases][release-link]（可选本地桥接） |
+| Companion | [v0.5.0][release-link] | [GitHub Releases][release-link]（可选本地桥接） |
 | Sources | [![Sources Version][sources-version-shield]][release-link] | [GitHub Releases][release-link]（完整源码审查归档） |
 
 ### 安装与更新
@@ -301,14 +301,14 @@ pnpm zip:all        # 一键打包 chrome / edge / firefox / companion / sources
 [image-banner]: ./assets/banner.svg
 [chinese-shield]: https://img.shields.io/badge/简体中文-4F46E5?style=flat-square
 [english-shield]: https://img.shields.io/badge/English-52525B?style=flat-square
-[version-shield]: https://img.shields.io/badge/version-0.4.0-4F46E5?style=flat-square
+[version-shield]: https://img.shields.io/badge/version-0.5.0-4F46E5?style=flat-square
 [chrome-shield]: https://img.shields.io/badge/Chrome-supported-4285F4?style=flat-square&logo=googlechrome&logoColor=white
 [edge-shield]: https://img.shields.io/badge/Edge-supported-0078D7?style=flat-square&logo=microsoftedge&logoColor=white
 [firefox-shield]: https://img.shields.io/badge/Firefox-128%2B-FF7139?style=flat-square&logo=firefoxbrowser&logoColor=white
-[chrome-version-shield]: https://img.shields.io/badge/Chrome%20Version-v0.4.0-D9A406?style=flat-square&labelColor=000000
-[edge-version-shield]: https://img.shields.io/badge/Edge%20Version-v0.4.0-0078D7?style=flat-square&labelColor=000000
-[firefox-version-shield]: https://img.shields.io/badge/Firefox%20Version-v0.4.0-E66000?style=flat-square&labelColor=000000
-[sources-version-shield]: https://img.shields.io/badge/Sources-v0.4.0-6366F1?style=flat-square&labelColor=000000
+[chrome-version-shield]: https://img.shields.io/badge/Chrome%20Version-v0.5.0-D9A406?style=flat-square&labelColor=000000
+[edge-version-shield]: https://img.shields.io/badge/Edge%20Version-v0.5.0-0078D7?style=flat-square&labelColor=000000
+[firefox-version-shield]: https://img.shields.io/badge/Firefox%20Version-v0.5.0-E66000?style=flat-square&labelColor=000000
+[sources-version-shield]: https://img.shields.io/badge/Sources-v0.5.0-6366F1?style=flat-square&labelColor=000000
 [bundle-shield]: https://img.shields.io/badge/bundle-~548%20KB-10B981?style=flat-square
 [mv3-shield]: https://img.shields.io/badge/Manifest-V3-6366F1?style=flat-square
 [stack-shield]: https://img.shields.io/badge/WXT%20%2B%20Preact-TypeScript-3178C6?style=flat-square

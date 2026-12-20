@@ -1,3 +1,5 @@
+@import '../../shared/md3-palettes.css';
+
 :root {
   --bg: #ffffff;
   --bg-subtle: #f8fafc;
@@ -11,6 +13,7 @@
   --accent-soft: rgba(99, 102, 241, 0.1);
   --ok: #16a34a;
   --err: #dc2626;
+  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -137,7 +140,8 @@ body {
 }
 
 .field input,
-.field select {
+.field select,
+.field textarea {
   width: 100%;
   height: 32px;
   padding: 0 9px;
@@ -150,8 +154,19 @@ body {
   outline: none;
 }
 
+.field textarea {
+  height: auto;
+  min-height: 72px;
+  padding: 7px 9px;
+  line-height: 1.5;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+}
+
 .field input:focus,
-.field select:focus {
+.field select:focus,
+.field textarea:focus {
   border-color: var(--border-focus);
 }
 
@@ -159,6 +174,10 @@ body {
   font-size: 11.5px;
   color: var(--text-muted);
   line-height: 1.4;
+}
+
+.hint.err {
+  color: var(--err);
 }
 
 .row {
@@ -875,17 +894,10 @@ body {
    Active only when html[data-style="md3"]
    ========================================================================== */
 
+/* Seed palettes (--md-*) live in ../../shared/md3-palettes.css and are
+   shared with the content-script stylesheet via @import above. This block
+   only maps them onto the popup's base tokens. */
 :root[data-style="md3"] {
-  --md-surface: #fbf8ff;
-  --md-surface-low: #f5f2fa;
-  --md-surface-container: #efebf7;
-  --md-surface-high: #e8e3f2;
-  --md-primary: #4b50b8;
-  --md-on-primary: #ffffff;
-  --md-primary-container: #e0e0ff;
-  --md-on-primary-container: #0b0e64;
-  --md-outline-variant: #c7c5d6;
-
   --bg: var(--md-surface);
   --bg-subtle: var(--md-surface-low);
   --border: color-mix(in srgb, var(--md-outline-variant) 55%, transparent);
@@ -898,124 +910,18 @@ body {
   --accent-soft: var(--md-primary-container);
 }
 
-:root[data-style="md3"][data-md3-seed="sage"] {
-  --md-surface: #f6fbf4;
-  --md-surface-low: #eff5ee;
-  --md-surface-container: #e8efe7;
-  --md-surface-high: #e1e9e0;
-  --md-primary: #2d6a4f;
-  --md-on-primary: #ffffff;
-  --md-primary-container: #c2f0d3;
-  --md-on-primary-container: #052114;
-  --md-outline-variant: #bfc9c0;
-}
-
-:root[data-style="md3"][data-md3-seed="ocean"] {
-  --md-surface: #f5fafc;
-  --md-surface-low: #eef5f8;
-  --md-surface-container: #e6eff3;
-  --md-surface-high: #dee9ee;
-  --md-primary: #00677f;
-  --md-on-primary: #ffffff;
-  --md-primary-container: #b9eaff;
-  --md-on-primary-container: #001f28;
-  --md-outline-variant: #bfc8cc;
-}
-
-:root[data-style="md3"][data-md3-seed="terracotta"] {
-  --md-surface: #fff8f5;
-  --md-surface-low: #fcf1ec;
-  --md-surface-container: #f5eae4;
-  --md-surface-high: #efe2db;
-  --md-primary: #994624;
-  --md-on-primary: #ffffff;
-  --md-primary-container: #ffdbce;
-  --md-on-primary-container: #370e00;
-  --md-outline-variant: #d8c2b9;
-}
-
-:root[data-style="md3"][data-md3-seed="rose"] {
-  --md-surface: #fff8f8;
-  --md-surface-low: #fcf0f3;
-  --md-surface-container: #f6e9ec;
-  --md-surface-high: #efe1e5;
-  --md-primary: #984061;
-  --md-on-primary: #ffffff;
-  --md-primary-container: #ffd9e2;
-  --md-on-primary-container: #3e001d;
-  --md-outline-variant: #d5c2c6;
-}
-
 @media (prefers-color-scheme: dark) {
   :root[data-style="md3"] {
-    --md-surface: #13131a;
-    --md-surface-low: #1a1a23;
-    --md-surface-container: #20202b;
-    --md-surface-high: #2a2a37;
-    --md-primary: #bec2ff;
-    --md-on-primary: #1b1e80;
-    --md-primary-container: #33389e;
-    --md-on-primary-container: #e0e0ff;
-    --md-outline-variant: #464656;
-
     --text: #e5e1ec;
     --text-secondary: #c7c5d6;
     --text-muted: #9290a3;
     --accent-hover: color-mix(in srgb, var(--md-primary) 90%, #ffffff);
   }
-
-  :root[data-style="md3"][data-md3-seed="sage"] {
-    --md-surface: #101511;
-    --md-surface-low: #171d18;
-    --md-surface-container: #1c231d;
-    --md-surface-high: #262d27;
-    --md-primary: #97d5b0;
-    --md-on-primary: #003922;
-    --md-primary-container: #105137;
-    --md-on-primary-container: #c2f0d3;
-    --md-outline-variant: #414942;
-  }
-
-  :root[data-style="md3"][data-md3-seed="ocean"] {
-    --md-surface: #0f1417;
-    --md-surface-low: #171d20;
-    --md-surface-container: #1b2226;
-    --md-surface-high: #252c30;
-    --md-primary: #84d2ed;
-    --md-on-primary: #003544;
-    --md-primary-container: #004e61;
-    --md-on-primary-container: #b9eaff;
-    --md-outline-variant: #40484c;
-  }
-
-  :root[data-style="md3"][data-md3-seed="terracotta"] {
-    --md-surface: #1a120f;
-    --md-surface-low: #221916;
-    --md-surface-container: #271e1a;
-    --md-surface-high: #322824;
-    --md-primary: #ffb59a;
-    --md-on-primary: #5b1b00;
-    --md-primary-container: #7b2f0f;
-    --md-on-primary-container: #ffdbce;
-    --md-outline-variant: #53433d;
-  }
-
-  :root[data-style="md3"][data-md3-seed="rose"] {
-    --md-surface: #191114;
-    --md-surface-low: #22191c;
-    --md-surface-container: #271d20;
-    --md-surface-high: #32282b;
-    --md-primary: #ffb0c8;
-    --md-on-primary: #5e1133;
-    --md-primary-container: #7b2949;
-    --md-on-primary-container: #ffd9e2;
-    --md-outline-variant: #514347;
-  }
 }
 
 :root[data-style="md3"] body {
   background: var(--md-surface);
-  transition: background 280ms cubic-bezier(0.2, 0, 0, 1);
+  transition: background 280ms var(--ease-emphasized);
 }
 
 :root[data-style="md3"] .pop-header {
@@ -1046,8 +952,8 @@ body {
   padding: 6px 8px;
   border-radius: 999px;
   transition:
-    background 260ms cubic-bezier(0.2, 0, 0, 1),
-    color 260ms cubic-bezier(0.2, 0, 0, 1);
+    background 260ms var(--ease-emphasized),
+    color 260ms var(--ease-emphasized);
 }
 
 :root[data-style="md3"] .pop-tab:hover {
@@ -1071,8 +977,8 @@ body {
   background: var(--md-surface-low);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   transition:
-    background 260ms cubic-bezier(0.2, 0, 0, 1),
-    box-shadow 260ms cubic-bezier(0.2, 0, 0, 1);
+    background 260ms var(--ease-emphasized),
+    box-shadow 260ms var(--ease-emphasized);
 }
 
 :root[data-style="md3"] .style-option {
@@ -1080,9 +986,9 @@ body {
   background: var(--md-surface);
   border-color: var(--border);
   transition:
-    background 240ms cubic-bezier(0.2, 0, 0, 1),
-    border-color 240ms cubic-bezier(0.2, 0, 0, 1),
-    transform 180ms cubic-bezier(0.2, 0, 0, 1);
+    background 240ms var(--ease-emphasized),
+    border-color 240ms var(--ease-emphasized),
+    transform 180ms var(--ease-emphasized);
 }
 
 :root[data-style="md3"] .style-option.active {
@@ -1101,7 +1007,7 @@ body {
 }
 
 :root[data-style="md3"] .seed-swatch {
-  transition: transform 200ms cubic-bezier(0.2, 0, 0, 1), border-color 200ms ease;
+  transition: transform 200ms var(--ease-emphasized), border-color 200ms ease;
 }
 
 :root[data-style="md3"] .seed-swatch:hover {
@@ -1109,20 +1015,28 @@ body {
 }
 
 :root[data-style="md3"] .field input,
-:root[data-style="md3"] .field select {
+:root[data-style="md3"] .field select,
+:root[data-style="md3"] .field textarea {
   height: 36px;
   padding: 0 12px;
   border-radius: 12px;
   border-color: var(--border);
   background: var(--md-surface-container);
   transition:
-    background 220ms cubic-bezier(0.2, 0, 0, 1),
-    border-color 220ms cubic-bezier(0.2, 0, 0, 1),
-    box-shadow 220ms cubic-bezier(0.2, 0, 0, 1);
+    background 220ms var(--ease-emphasized),
+    border-color 220ms var(--ease-emphasized),
+    box-shadow 220ms var(--ease-emphasized);
+}
+
+:root[data-style="md3"] .field textarea {
+  height: auto;
+  min-height: 80px;
+  padding: 10px 12px;
 }
 
 :root[data-style="md3"] .field input:focus,
-:root[data-style="md3"] .field select:focus {
+:root[data-style="md3"] .field select:focus,
+:root[data-style="md3"] .field textarea:focus {
   background: var(--md-surface-high);
   border-color: var(--md-primary);
   box-shadow: 0 0 0 1px var(--md-primary);
@@ -1140,8 +1054,8 @@ body {
   border: 1.5px solid var(--md-outline-variant);
   background: var(--md-surface-high);
   transition:
-    background 240ms cubic-bezier(0.2, 0, 0, 1),
-    border-color 240ms cubic-bezier(0.2, 0, 0, 1);
+    background 240ms var(--ease-emphasized),
+    border-color 240ms var(--ease-emphasized);
 }
 
 :root[data-style="md3"] .toggle-row input[type="checkbox"]::after {
@@ -1155,9 +1069,9 @@ body {
   background: var(--text-muted);
   transform: translateY(-50%);
   transition:
-    transform 260ms cubic-bezier(0.2, 0, 0, 1),
-    width 220ms cubic-bezier(0.2, 0, 0, 1),
-    height 220ms cubic-bezier(0.2, 0, 0, 1),
+    transform 260ms var(--ease-emphasized),
+    width 220ms var(--ease-emphasized),
+    height 220ms var(--ease-emphasized),
     background 220ms ease;
 }
 
@@ -1180,9 +1094,9 @@ body {
   background: var(--md-surface-container);
   border-color: transparent;
   transition:
-    background 220ms cubic-bezier(0.2, 0, 0, 1),
-    box-shadow 220ms cubic-bezier(0.2, 0, 0, 1),
-    transform 180ms cubic-bezier(0.2, 0, 0, 1);
+    background 220ms var(--ease-emphasized),
+    box-shadow 220ms var(--ease-emphasized),
+    transform 180ms var(--ease-emphasized);
 }
 
 :root[data-style="md3"] .btn:hover:not(:disabled) {

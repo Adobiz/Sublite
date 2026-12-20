@@ -1,3 +1,5 @@
+@import '../../shared/md3-palettes.css';
+
 :host {
   all: initial;
   display: block;
@@ -41,6 +43,7 @@ body {
   --sl-success: #16a34a;
   --sl-radius: 10px;
   --sl-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --sl-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   width: 100%;
   max-width: 100%;
@@ -488,7 +491,7 @@ body {
   flex-shrink: 0;
   min-width: 42px;
   margin-top: 1px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--sl-font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 11.5px;
   color: var(--sl-text-muted);
@@ -694,7 +697,7 @@ body {
   border-radius: 4px;
   background: var(--sl-bg-hover);
   color: var(--sl-text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--sl-font-mono);
   font-size: 11px;
 }
 
@@ -1066,7 +1069,7 @@ body {
 }
 
 .sl-md code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--sl-font-mono);
   font-size: 12px;
   padding: 1px 4px;
   border-radius: 4px;
@@ -1082,7 +1085,7 @@ body {
   border-radius: 4px;
   background: var(--sl-accent-soft);
   color: var(--sl-accent);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--sl-font-mono);
   font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
@@ -1225,18 +1228,10 @@ body {
    Active only when data-style="md3" so default "minimal" mode keeps zero extra overhead.
    ========================================================================== */
 
+/* Seed palettes (--md-*) live in ../../shared/md3-palettes.css and are
+   shared with the popup stylesheet via @import above. This block only maps
+   them onto the --sl-* tokens. */
 .sl-root[data-style="md3"] {
-  /* Indigo tonal palette (default seed) */
-  --md-surface: #fbf8ff;
-  --md-surface-low: #f5f2fa;
-  --md-surface-container: #efebf7;
-  --md-surface-high: #e8e3f2;
-  --md-primary: #4b50b8;
-  --md-on-primary: #ffffff;
-  --md-primary-container: #e0e0ff;
-  --md-on-primary-container: #0b0e64;
-  --md-outline-variant: #c7c5d6;
-
   --sl-bg: var(--md-surface-low);
   --sl-bg-subtle: var(--md-surface-container);
   --sl-bg-hover: var(--md-surface-high);
@@ -1256,16 +1251,6 @@ body {
 }
 
 .sl-root[data-style="md3"][data-theme="dark"] {
-  --md-surface: #13131a;
-  --md-surface-low: #1a1a23;
-  --md-surface-container: #20202b;
-  --md-surface-high: #2a2a37;
-  --md-primary: #bec2ff;
-  --md-on-primary: #1b1e80;
-  --md-primary-container: #33389e;
-  --md-on-primary-container: #e0e0ff;
-  --md-outline-variant: #464656;
-
   --sl-text: #e5e1ec;
   --sl-text-secondary: #c7c5d6;
   --sl-text-muted: #9290a3;
@@ -1273,102 +1258,6 @@ body {
   --sl-shadow:
     0 2px 6px rgba(0, 0, 0, 0.35),
     0 8px 22px -6px rgba(0, 0, 0, 0.45);
-}
-
-/* Sage seed */
-.sl-root[data-style="md3"][data-md3-seed="sage"] {
-  --md-surface: #f6fbf4;
-  --md-surface-low: #eff5ee;
-  --md-surface-container: #e8efe7;
-  --md-surface-high: #e1e9e0;
-  --md-primary: #2d6a4f;
-  --md-on-primary: #ffffff;
-  --md-primary-container: #c2f0d3;
-  --md-on-primary-container: #052114;
-  --md-outline-variant: #bfc9c0;
-}
-.sl-root[data-style="md3"][data-theme="dark"][data-md3-seed="sage"] {
-  --md-surface: #101511;
-  --md-surface-low: #171d18;
-  --md-surface-container: #1c231d;
-  --md-surface-high: #262d27;
-  --md-primary: #97d5b0;
-  --md-on-primary: #003922;
-  --md-primary-container: #105137;
-  --md-on-primary-container: #c2f0d3;
-  --md-outline-variant: #414942;
-}
-
-/* Ocean seed */
-.sl-root[data-style="md3"][data-md3-seed="ocean"] {
-  --md-surface: #f5fafc;
-  --md-surface-low: #eef5f8;
-  --md-surface-container: #e6eff3;
-  --md-surface-high: #dee9ee;
-  --md-primary: #00677f;
-  --md-on-primary: #ffffff;
-  --md-primary-container: #b9eaff;
-  --md-on-primary-container: #001f28;
-  --md-outline-variant: #bfc8cc;
-}
-.sl-root[data-style="md3"][data-theme="dark"][data-md3-seed="ocean"] {
-  --md-surface: #0f1417;
-  --md-surface-low: #171d20;
-  --md-surface-container: #1b2226;
-  --md-surface-high: #252c30;
-  --md-primary: #84d2ed;
-  --md-on-primary: #003544;
-  --md-primary-container: #004e61;
-  --md-on-primary-container: #b9eaff;
-  --md-outline-variant: #40484c;
-}
-
-/* Terracotta seed */
-.sl-root[data-style="md3"][data-md3-seed="terracotta"] {
-  --md-surface: #fff8f5;
-  --md-surface-low: #fcf1ec;
-  --md-surface-container: #f5eae4;
-  --md-surface-high: #efe2db;
-  --md-primary: #994624;
-  --md-on-primary: #ffffff;
-  --md-primary-container: #ffdbce;
-  --md-on-primary-container: #370e00;
-  --md-outline-variant: #d8c2b9;
-}
-.sl-root[data-style="md3"][data-theme="dark"][data-md3-seed="terracotta"] {
-  --md-surface: #1a120f;
-  --md-surface-low: #221916;
-  --md-surface-container: #271e1a;
-  --md-surface-high: #322824;
-  --md-primary: #ffb59a;
-  --md-on-primary: #5b1b00;
-  --md-primary-container: #7b2f0f;
-  --md-on-primary-container: #ffdbce;
-  --md-outline-variant: #53433d;
-}
-
-/* Rose seed */
-.sl-root[data-style="md3"][data-md3-seed="rose"] {
-  --md-surface: #fff8f8;
-  --md-surface-low: #fcf0f3;
-  --md-surface-container: #f6e9ec;
-  --md-surface-high: #efe1e5;
-  --md-primary: #984061;
-  --md-on-primary: #ffffff;
-  --md-primary-container: #ffd9e2;
-  --md-on-primary-container: #3e001d;
-  --md-outline-variant: #d5c2c6;
-}
-.sl-root[data-style="md3"][data-theme="dark"][data-md3-seed="rose"] {
-  --md-surface: #191114;
-  --md-surface-low: #22191c;
-  --md-surface-container: #271d20;
-  --md-surface-high: #32282b;
-  --md-primary: #ffb0c8;
-  --md-on-primary: #5e1133;
-  --md-primary-container: #7b2949;
-  --md-on-primary-container: #ffd9e2;
-  --md-outline-variant: #514347;
 }
 
 /* MD3 Expressive Geometry, Tonal Surfaces & Emphasized Motion */

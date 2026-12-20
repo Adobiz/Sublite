@@ -48,11 +48,20 @@ export interface TranscriptRecord {
   /** Whether timestamps are estimated (e.g. from ASR returning plain text only) */
   estimatedTimestamps?: boolean;
   summaries?: Record<string, string>;
+  /** Cached UTF-8 serialized byte size for O(1) cache stats */
+  byteSize?: number;
   updatedAt: number;
 }
 
 export type AsrProviderPreset = 'groq' | 'siliconflow' | 'openai' | 'local';
-export type LlmProviderPreset = 'deepseek' | 'openai' | 'openrouter' | 'gemini' | 'ollama' | 'custom';
+export type LlmProviderPreset =
+  | 'deepseek'
+  | 'openai'
+  | 'openrouter'
+  | 'opencode-go'
+  | 'gemini'
+  | 'ollama'
+  | 'custom';
 export type UiStyle = 'minimal' | 'md3';
 export type Md3SeedColor = 'indigo' | 'sage' | 'ocean' | 'terracotta' | 'rose';
 
@@ -70,6 +79,12 @@ export interface LlmConfig {
   baseUrl: string;
   apiKey: string;
   model: string;
+  /** Optional temperature override, stored as text; blank uses per-request defaults */
+  temperature: string;
+  /** Optional provider-specific request body options as JSON, e.g. {"thinking":{"type":"disabled"}} */
+  providerOptions: string;
+  /** Optional custom request headers (JSON object or `Name: value` lines) */
+  customHeaders: string;
 }
 
 export interface AsrProfile {
@@ -129,7 +144,9 @@ export interface PolishProgressEvent {
   message: string;
   /** 0..100 when available */
   percent?: number;
-  /** Optional incrementally updated cues snapshot */
+  /** Incrementally updated cue deltas for the completed batch */
+  updates?: Array<{ index: number; text: string }>;
+  /** Optional full cues snapshot */
   cues?: SubtitleCue[];
 }
 
@@ -258,7 +275,11 @@ export type BgRequest =
   | { type: 'USAGE_GET' }
   | { type: 'USAGE_CLEAR' }
   | { type: 'USAGE_MERGE_MIRROR'; usage: UsageStore }
-  | { type: 'COMPANION_CHECK'; endpointUrl?: string };
+  | { type: 'COMPANION_CHECK'; endpointUrl?: string }
+  | {
+      type: 'MATH_RENDER';
+      items: Array<{ source: string; tex: string; display: boolean }>;
+    };
 
 export type BgResponse<T = unknown> =
   | { ok: true; data: T }
@@ -288,6 +309,7 @@ export type AsrPortMessage =
 export type LlmPortRequest =
   | {
       type: 'START_SUMMARY';
+      sessionId: string;
       video: VideoContext;
       cues: SubtitleCue[];
       preset: SummaryPresetId;
@@ -295,6 +317,7 @@ export type LlmPortRequest =
     }
   | {
       type: 'START_QA';
+      sessionId: string;
       video: VideoContext;
       cues: SubtitleCue[];
       history: Array<{ role: 'user' | 'assistant'; content: string }>;

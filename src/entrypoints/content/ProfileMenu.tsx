@@ -13,6 +13,61 @@ interface ProfileMenuProps {
   onConfirm: () => void;
 }
 
+type ProfileLike = AsrProfile | LlmProfile;
+
+interface ProfileSectionProps {
+  title: string;
+  profiles: ProfileLike[];
+  draftId: string;
+  kind: 'asr' | 'llm';
+  onToggle: (id: string) => void;
+}
+
+function ProfileSection({ title, profiles, draftId, kind, onToggle }: ProfileSectionProps) {
+  return (
+    <div class="sl-profile-section">
+      <div class="sl-profile-sec-title">
+        <span>{title}</span>
+        <span class="sl-profile-sec-count">{profiles.length}</span>
+      </div>
+      {profiles.length === 0 ? (
+        <div class="sl-profile-empty">暂无保存方案，可在插件设置中点击「方案保存」</div>
+      ) : (
+        <div class="sl-profile-options">
+          {profiles.map((p) => {
+            const checked = draftId === p.id;
+            const brand = getModelBrandTheme(p.config.model, p.config.preset, kind);
+            return (
+              <button
+                key={p.id}
+                type="button"
+                class={`sl-profile-item ${checked ? 'selected' : ''}`}
+                onClick={() => onToggle(p.id)}
+              >
+                <span class={`sl-check-box ${checked ? 'checked' : ''}`}>
+                  {checked && <CheckIcon />}
+                </span>
+                <i
+                  class={`sl-brand-dot ${brand.known ? '' : 'unfilled'}`}
+                  style={
+                    brand.known
+                      ? { backgroundColor: brand.color }
+                      : { borderColor: brand.color }
+                  }
+                />
+                <span class="sl-profile-item-text">
+                  <span class="sl-profile-item-name">{p.name}</span>
+                  <span class="sl-profile-item-sub">{p.config.model}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ProfileMenu({
   asrProfiles,
   llmProfiles,
@@ -30,89 +85,23 @@ export function ProfileMenu({
 
   return (
     <div class="sl-menu sl-profile-menu" role="dialog" aria-label="选择已保存方案">
-      <div class="sl-profile-section">
-        <div class="sl-profile-sec-title">
-          <span>语音识别 (ASR)</span>
-          <span class="sl-profile-sec-count">{asrProfiles.length}</span>
-        </div>
-        {asrProfiles.length === 0 ? (
-          <div class="sl-profile-empty">暂无保存方案，可在插件设置中点击「方案保存」</div>
-        ) : (
-          <div class="sl-profile-options">
-            {asrProfiles.map((p) => {
-              const checked = draftAsrProfileId === p.id;
-              const brand = getModelBrandTheme(p.config.model, p.config.preset, 'asr');
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  class={`sl-profile-item ${checked ? 'selected' : ''}`}
-                  onClick={() => onToggleAsr(p.id)}
-                >
-                  <span class={`sl-check-box ${checked ? 'checked' : ''}`}>
-                    {checked && <CheckIcon />}
-                  </span>
-                  <i
-                    class={`sl-brand-dot ${brand.known ? '' : 'unfilled'}`}
-                    style={
-                      brand.known
-                        ? { backgroundColor: brand.color }
-                        : { borderColor: brand.color }
-                    }
-                  />
-                  <span class="sl-profile-item-text">
-                    <span class="sl-profile-item-name">{p.name}</span>
-                    <span class="sl-profile-item-sub">{p.config.model}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      <ProfileSection
+        title="语音识别 (ASR)"
+        profiles={asrProfiles}
+        draftId={draftAsrProfileId}
+        kind="asr"
+        onToggle={onToggleAsr}
+      />
 
       <div class="sl-profile-divider" />
 
-      <div class="sl-profile-section">
-        <div class="sl-profile-sec-title">
-          <span>AI 模型 (LLM)</span>
-          <span class="sl-profile-sec-count">{llmProfiles.length}</span>
-        </div>
-        {llmProfiles.length === 0 ? (
-          <div class="sl-profile-empty">暂无保存方案，可在插件设置中点击「方案保存」</div>
-        ) : (
-          <div class="sl-profile-options">
-            {llmProfiles.map((p) => {
-              const checked = draftLlmProfileId === p.id;
-              const brand = getModelBrandTheme(p.config.model, p.config.preset, 'llm');
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  class={`sl-profile-item ${checked ? 'selected' : ''}`}
-                  onClick={() => onToggleLlm(p.id)}
-                >
-                  <span class={`sl-check-box ${checked ? 'checked' : ''}`}>
-                    {checked && <CheckIcon />}
-                  </span>
-                  <i
-                    class={`sl-brand-dot ${brand.known ? '' : 'unfilled'}`}
-                    style={
-                      brand.known
-                        ? { backgroundColor: brand.color }
-                        : { borderColor: brand.color }
-                    }
-                  />
-                  <span class="sl-profile-item-text">
-                    <span class="sl-profile-item-name">{p.name}</span>
-                    <span class="sl-profile-item-sub">{p.config.model}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
+      <ProfileSection
+        title="AI 模型 (LLM)"
+        profiles={llmProfiles}
+        draftId={draftLlmProfileId}
+        kind="llm"
+        onToggle={onToggleLlm}
+      />
 
       <div class="sl-profile-footer">
         <span class="sl-profile-footer-hint">

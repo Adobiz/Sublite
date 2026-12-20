@@ -7,6 +7,14 @@ const DB_VERSION = 1;
 let dbPromise: Promise<IDBDatabase> | null = null;
 const textEncoder = new TextEncoder();
 
+function measureRecordBytes(record: TranscriptRecord): number {
+  try {
+    return textEncoder.encode(JSON.stringify(record)).byteLength;
+  } catch {
+    return 0;
+  }
+}
+
 function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
@@ -25,6 +33,23 @@ function openDb(): Promise<IDBDatabase> {
     };
   });
   return dbPromise;
+}
+
+function pruneStoreInTx(store: IDBObjectStore, maxEntries: number): void {
+  const countReq = store.count();
+  countReq.onsuccess = () => {
+    const excess = countReq.result - maxEntries;
+    if (excess <= 0) return;
+    let deleted = 0;
+    const cursorReq = store.index('updatedAt').openCursor();
+    cursorReq.onsuccess = () => {
+      const cursor = cursorReq.result;
+      if (!cursor || deleted >= excess) return;
+      cursor.delete();
+      deleted += 1;
+      cursor.continue();
+    };
+  };
 }
 
 export async function getCachedTranscript(key: string): Promise<TranscriptRecord | null> {
@@ -61,14 +86,16 @@ export async function saveCachedTranscript(
 ): Promise<void> {
   try {
     const db = await openDb();
+    const withTs: TranscriptRecord = { ...record, updatedAt: Date.now() };
+    withTs.byteSize = measureRecordBytes(withTs);
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
-      store.put({ ...record, updatedAt: Date.now() });
+      store.put(withTs);
+      pruneStoreInTx(store, maxEntries);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
-    await pruneCache(maxEntries);
   } catch {
     // Cache is best-effort; never break user flow
   }
@@ -100,7 +127,11 @@ export async function importCachedTranscripts(
           const existing = getReq.result as TranscriptRecord | undefined;
           const incomingTs = Number(rec.updatedAt) || Date.now();
           if (!existing || incomingTs > (Number(existing.updatedAt) || 0)) {
-            store.put({ ...rec, updatedAt: incomingTs });
+            const next: TranscriptRecord = { ...rec, updatedAt: incomingTs };
+            if (typeof next.byteSize !== 'number' || next.byteSize <= 0) {
+              next.byteSize = measureRecordBytes(next);
+            }
+            store.put(next);
             imported += 1;
           }
         };
@@ -111,7 +142,12 @@ export async function importCachedTranscripts(
     });
 
     if (imported > 0) {
-      await pruneCache(maxEntries);
+      await new Promise<void>((resolve) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        pruneStoreInTx(tx.objectStore(STORE_NAME), maxEntries);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
     }
     return imported;
   } catch {
@@ -119,99 +155,91 @@ export async function importCachedTranscripts(
   }
 }
 
-export async function pruneCache(maxEntries: number): Promise<void> {
-  try {
-    const db = await openDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      const countReq = store.count();
-      countReq.onsuccess = () => {
-        const excess = countReq.result - maxEntries;
-        if (excess <= 0) {
-          resolve();
-          return;
+async function readStorageOverhead(): Promise<{
+  settingsBytes: number;
+  originUsageBytes?: number;
+  originQuotaBytes?: number;
+}> {
+  const [settingsBytes, estimate] = await Promise.all([
+    (async () => {
+      try {
+        if (typeof chrome !== 'undefined' && chrome.storage?.local?.getBytesInUse) {
+          return await chrome.storage.local.getBytesInUse(null);
         }
-        const index = store.index('updatedAt');
-        let deleted = 0;
-        const cursorReq = index.openCursor();
-        cursorReq.onsuccess = () => {
-          const cursor = cursorReq.result;
-          if (!cursor || deleted >= excess) {
-            return;
-          }
-          cursor.delete();
-          deleted += 1;
-          cursor.continue();
-        };
-      };
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch {
-    // Ignore pruning errors
-  }
+      } catch {
+        // Ignore
+      }
+      return 0;
+    })(),
+    (async () => {
+      try {
+        if (typeof navigator !== 'undefined' && navigator.storage?.estimate) {
+          return await navigator.storage.estimate();
+        }
+      } catch {
+        // Optional API
+      }
+      return null;
+    })(),
+  ]);
+
+  return {
+    settingsBytes,
+    originUsageBytes: typeof estimate?.usage === 'number' ? estimate.usage : undefined,
+    originQuotaBytes: typeof estimate?.quota === 'number' ? estimate.quota : undefined,
+  };
 }
 
-export async function getCacheCount(): Promise<number> {
-  try {
-    const db = await openDb();
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const req = tx.objectStore(STORE_NAME).count();
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-  } catch {
-    return 0;
-  }
+export async function getEmptyCacheStats(): Promise<CacheStats> {
+  const overhead = await readStorageOverhead();
+  return {
+    count: 0,
+    bilibiliCount: 0,
+    youtubeCount: 0,
+    transcriptBytes: 0,
+    ...overhead,
+  };
 }
 
 export async function getCacheStats(): Promise<CacheStats> {
-  const records = await getAllCachedTranscripts();
-  let bilibiliCount = 0;
-  let youtubeCount = 0;
-  let transcriptBytes = 0;
-
-  for (const rec of records) {
-    if (rec.platform === 'bilibili') bilibiliCount += 1;
-    else if (rec.platform === 'youtube') youtubeCount += 1;
-    try {
-      transcriptBytes += textEncoder.encode(JSON.stringify(rec)).byteLength;
-    } catch {
-      // Ignore single record serialization issue
-    }
-  }
-
-  let settingsBytes = 0;
-  try {
-    if (typeof chrome !== 'undefined' && chrome.storage?.local?.getBytesInUse) {
-      settingsBytes = await chrome.storage.local.getBytesInUse(null);
-    }
-  } catch {
-    settingsBytes = 0;
-  }
-
-  let originUsageBytes: number | undefined;
-  let originQuotaBytes: number | undefined;
-  try {
-    if (typeof navigator !== 'undefined' && navigator.storage?.estimate) {
-      const estimate = await navigator.storage.estimate();
-      if (typeof estimate.usage === 'number') originUsageBytes = estimate.usage;
-      if (typeof estimate.quota === 'number') originQuotaBytes = estimate.quota;
-    }
-  } catch {
-    // Optional API
-  }
+  const [summary, overhead] = await Promise.all([
+    (async () => {
+      let count = 0;
+      let bilibiliCount = 0;
+      let youtubeCount = 0;
+      let transcriptBytes = 0;
+      try {
+        const db = await openDb();
+        await new Promise<void>((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, 'readonly');
+          const req = tx.objectStore(STORE_NAME).openCursor();
+          req.onsuccess = () => {
+            const cursor = req.result;
+            if (!cursor) return;
+            const rec = cursor.value as TranscriptRecord;
+            count += 1;
+            if (rec.platform === 'bilibili') bilibiliCount += 1;
+            else if (rec.platform === 'youtube') youtubeCount += 1;
+            transcriptBytes +=
+              typeof rec.byteSize === 'number' && rec.byteSize > 0
+                ? rec.byteSize
+                : measureRecordBytes(rec);
+            cursor.continue();
+          };
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch {
+        // Ignore
+      }
+      return { count, bilibiliCount, youtubeCount, transcriptBytes };
+    })(),
+    readStorageOverhead(),
+  ]);
 
   return {
-    count: records.length,
-    bilibiliCount,
-    youtubeCount,
-    transcriptBytes,
-    settingsBytes,
-    originUsageBytes,
-    originQuotaBytes,
+    ...summary,
+    ...overhead,
   };
 }
 

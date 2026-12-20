@@ -18,7 +18,7 @@ import {
   mirrorSaveUsage,
   syncSiteMirrorOnVisit,
 } from '../../shared/site-mirror';
-import { hasStoredSettings, loadSettings, onSettingsChange, saveSettings } from '../../shared/storage';
+import { loadSettings, loadSettingsWithPresence, onSettingsChange, saveSettings } from '../../shared/storage';
 import { findActiveCueIndex } from '../../shared/transcript-utils';
 import type {
   AsrPortMessage,
@@ -53,6 +53,90 @@ interface SubliteAppProps {
 
 type ActiveTab = 'transcript' | 'summary';
 type LoadStatus = 'idle' | 'loading' | 'ready' | 'no-subtitle' | 'asr-running' | 'error';
+
+function createRafChunkBuffer(onFlush: (chunk: string) => void) {
+  let pending = '';
+  let rafId: number | null = null;
+  const flush = () => {
+    rafId = null;
+    if (!pending) return;
+    const chunk = pending;
+    pending = '';
+    onFlush(chunk);
+  };
+  return {
+    push(delta: string) {
+      pending += delta;
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(flush);
+      }
+    },
+    flushNow() {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      flush();
+    },
+    cancel() {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      pending = '';
+    },
+  };
+}
+
+function disconnectPortRef(ref: { current: chrome.runtime.Port | null }) {
+  try {
+    ref.current?.disconnect();
+  } catch {
+    // Ignore
+  }
+  ref.current = null;
+}
+
+function openPortSession<TMsg>(
+  name: string,
+  ref: { current: chrome.runtime.Port | null },
+  payload: unknown,
+  handlers: {
+    onMessage: (msg: TMsg, finish: () => void) => void;
+    onUnexpectedDisconnect: (reason?: string) => void;
+  },
+) {
+  disconnectPortRef(ref);
+  const port = chrome.runtime.connect({ name });
+  ref.current = port;
+  let settled = false;
+
+  const finish = () => {
+    if (settled) return;
+    settled = true;
+    try {
+      port.disconnect();
+    } catch {
+      // Ignore
+    }
+    if (ref.current === port) ref.current = null;
+  };
+
+  port.onDisconnect.addListener(() => {
+    const reason = chrome.runtime.lastError?.message;
+    if (ref.current === port) ref.current = null;
+    if (!settled) {
+      settled = true;
+      handlers.onUnexpectedDisconnect(reason);
+    }
+  });
+
+  port.onMessage.addListener((msg: TMsg) => {
+    handlers.onMessage(msg, finish);
+  });
+
+  port.postMessage(payload);
+}
 
 function detectDarkTheme(): boolean {
   const html = document.documentElement;
@@ -99,6 +183,7 @@ export function SubliteApp({ videoKey, pageUrl, layout = 'inline' }: SubliteAppP
   const [activeCueIdx, setActiveCueIdx] = useState(-1);
 
   // Summary & Q&A state
+  const sessionId = useMemo(() => crypto.randomUUID(), [videoKey]);
   const [activePreset, setActivePreset] = useState<SummaryPresetId | null>(null);
   const [summaries, setSummaries] = useState<Record<string, string>>({});
   const [summaryStreaming, setSummaryStreaming] = useState(false);
@@ -140,24 +225,9 @@ export function SubliteApp({ videoKey, pageUrl, layout = 'inline' }: SubliteAppP
   }, []);
 
   const disconnectPorts = useCallback(() => {
-    try {
-      asrPortRef.current?.disconnect();
-    } catch {
-      // Ignore
-    }
-    asrPortRef.current = null;
-    try {
-      llmPortRef.current?.disconnect();
-    } catch {
-      // Ignore
-    }
-    llmPortRef.current = null;
-    try {
-      polishPortRef.current?.disconnect();
-    } catch {
-      // Ignore
-    }
-    polishPortRef.current = null;
+    disconnectPortRef(asrPortRef);
+    disconnectPortRef(llmPortRef);
+    disconnectPortRef(polishPortRef);
   }, []);
 
   // Read lightweight local preferences (zero network calls), auto-restore mirror after reinstall,
@@ -179,11 +249,13 @@ export function SubliteApp({ videoKey, pageUrl, layout = 'inline' }: SubliteAppP
         }
       }
 
-      const stored = await hasStoredSettings().catch(() => false);
-      const loaded = await loadSettings().catch(() => DEFAULT_SETTINGS);
+      const { settings: loaded, hasStored } = await loadSettingsWithPresence().catch(() => ({
+        settings: DEFAULT_SETTINGS,
+        hasStored: false,
+      }));
       setSettings(loaded);
       // Only mirror user-saved settings after restore has completed (never clobber mirror with defaults)
-      if (stored) {
+      if (hasStored) {
         void mirrorSaveSettings(loaded);
       }
     };
@@ -385,20 +457,31 @@ export function SubliteApp({ videoKey, pageUrl, layout = 'inline' }: SubliteAppP
     }
   }, [expanded, videoKey, status, loadTranscript]);
 
-  // Attach lightweight <video> timeupdate listener ONLY when expanded and cues are ready
+  // Attach lightweight <video> timeupdate listener ONLY when expanded and cues are ready.
+  // Capture-phase listener survives SPA player remounts where the <video> node is swapped.
   useEffect(() => {
     if (!expanded || status !== 'ready' || cues.length === 0) return;
-    const videoEl = getVideoElement();
-    if (!videoEl) return;
+    let trackedVideo = getVideoElement();
 
-    const onTimeUpdate = () => {
+    const syncCue = (videoEl: HTMLVideoElement | null) => {
+      if (!videoEl) return;
       const idx = findActiveCueIndex(cues, videoEl.currentTime);
       setActiveCueIdx((prev) => (prev === idx ? prev : idx));
     };
 
-    onTimeUpdate();
-    videoEl.addEventListener('timeupdate', onTimeUpdate, { passive: true });
-    return () => videoEl.removeEventListener('timeupdate', onTimeUpdate);
+    const onTimeUpdate = (e: Event) => {
+      const target = e.target;
+      if (!(target instanceof HTMLVideoElement)) return;
+      if (!trackedVideo || !trackedVideo.isConnected) {
+        trackedVideo = getVideoElement();
+      }
+      if (trackedVideo && target !== trackedVideo) return;
+      syncCue(target);
+    };
+
+    syncCue(trackedVideo);
+    document.addEventListener('timeupdate', onTimeUpdate, { capture: true, passive: true });
+    return () => document.removeEventListener('timeupdate', onTimeUpdate, { capture: true });
   }, [expanded, status, cues]);
 
   // Auto-scroll active cue inside panel (never scrolls host page)
@@ -464,53 +547,47 @@ export function SubliteApp({ videoKey, pageUrl, layout = 'inline' }: SubliteAppP
         backupAudioUrls = audio.backups;
       }
 
-      const port = chrome.runtime.connect({ name: 'sublite-asr' });
-      asrPortRef.current = port;
-      let settled = false;
-
-      port.onDisconnect.addListener(() => {
-        const reason = chrome.runtime.lastError?.message;
-        if (asrPortRef.current !== port) return;
-        asrPortRef.current = null;
-        if (!settled) {
-          settled = true;
-          setAsrProgress(null);
-          setStatus(cues.length > 0 ? 'ready' : 'no-subtitle');
-          setErrorMsg(reason ? `语音识别后台连接中断（${reason}）` : '语音识别后台连接中断，请刷新视频页面后重试');
-        }
-      });
-
-      port.onMessage.addListener((msg: AsrPortMessage) => {
-        if (msg.type === 'PROGRESS') {
-          setAsrProgress(msg.event);
-        } else if (msg.type === 'RESULT') {
-          settled = true;
-          setCues(msg.cues);
-          setSource(msg.source);
-          setEstimatedTimestamps(Boolean(msg.estimatedTimestamps));
-          setAsrProgress(null);
-          setStatus('ready');
-          void persistCache(ctx, msg.cues, msg.source, summaries, msg.estimatedTimestamps);
-          port.disconnect();
-          asrPortRef.current = null;
-          showToast(`语音识别完成（${msg.cues.length} 条）`);
-        } else if (msg.type === 'ERROR') {
-          settled = true;
-          setErrorMsg(msg.error);
-          setAsrProgress(null);
-          setStatus(cues.length > 0 ? 'ready' : 'no-subtitle');
-          port.disconnect();
-          asrPortRef.current = null;
-        }
-      });
-
-      port.postMessage({
-        type: 'START_ASR',
-        video: ctx,
-        audioUrl,
-        backupAudioUrls,
-        settings: latestSettings,
-      });
+      openPortSession<AsrPortMessage>(
+        'sublite-asr',
+        asrPortRef,
+        {
+          type: 'START_ASR',
+          video: ctx,
+          audioUrl,
+          backupAudioUrls,
+          settings: latestSettings,
+        },
+        {
+          onUnexpectedDisconnect: (reason) => {
+            setAsrProgress(null);
+            setStatus(cues.length > 0 ? 'ready' : 'no-subtitle');
+            setErrorMsg(
+              reason
+                ? `语音识别后台连接中断（${reason}）`
+                : '语音识别后台连接中断，请刷新视频页面后重试',
+            );
+          },
+          onMessage: (msg, finish) => {
+            if (msg.type === 'PROGRESS') {
+              setAsrProgress(msg.event);
+            } else if (msg.type === 'RESULT') {
+              finish();
+              setCues(msg.cues);
+              setSource(msg.source);
+              setEstimatedTimestamps(Boolean(msg.estimatedTimestamps));
+              setAsrProgress(null);
+              setStatus('ready');
+              void persistCache(ctx, msg.cues, msg.source, summaries, msg.estimatedTimestamps);
+              showToast(`语音识别完成（${msg.cues.length} 条）`);
+            } else if (msg.type === 'ERROR') {
+              finish();
+              setErrorMsg(msg.error);
+              setAsrProgress(null);
+              setStatus(cues.length > 0 ? 'ready' : 'no-subtitle');
+            }
+          },
+        },
+      );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
       setAsrProgress(null);
@@ -519,23 +596,13 @@ export function SubliteApp({ videoKey, pageUrl, layout = 'inline' }: SubliteAppP
   };
 
   const handleCancelAsr = () => {
-    try {
-      asrPortRef.current?.disconnect();
-    } catch {
-      // Ignore
-    }
-    asrPortRef.current = null;
+    disconnectPortRef(asrPortRef);
     setAsrProgress(null);
     setStatus(cues.length > 0 ? 'ready' : 'no-subtitle');
   };
 
   const handleCancelPolish = () => {
-    try {
-      polishPortRef.current?.disconnect();
-    } catch {
-      // Ignore
-    }
-    polishPortRef.current = null;
+    disconnectPortRef(polishPortRef);
     setPolishing(false);
     setPolishProgress(null);
     showToast('已取消精校');
@@ -553,65 +620,62 @@ export function SubliteApp({ videoKey, pageUrl, layout = 'inline' }: SubliteAppP
       const latestSettings = await loadSettings();
       setSettings(latestSettings);
 
-      try {
-        polishPortRef.current?.disconnect();
-      } catch {
-        // Ignore
-      }
-
-      const port = chrome.runtime.connect({ name: 'sublite-llm' });
-      polishPortRef.current = port;
-      let settled = false;
-
-      port.onDisconnect.addListener(() => {
-        if (polishPortRef.current === port) polishPortRef.current = null;
-        if (!settled) {
-          settled = true;
-          setPolishing(false);
-          setPolishProgress(null);
-          setErrorMsg('精校后台连接已断开，请重试（若刚更新插件请刷新页面）');
-        }
-      });
-
-      port.onMessage.addListener((msg: LlmPortMessage) => {
-        if (msg.type === 'POLISH_PROGRESS') {
-          setPolishProgress(msg.event);
-          if (msg.event.cues && msg.event.cues.length > 0) {
-            setCues(msg.event.cues);
-          }
-        } else if (msg.type === 'POLISH_DONE') {
-          settled = true;
-          const nextSource: TranscriptSource = msg.failedBatches ? 'asr' : 'asr-polished';
-          setCues(msg.cues);
-          setSource(nextSource);
-          setPolishing(false);
-          setPolishProgress(null);
-          void persistCache(video, msg.cues, nextSource, summaries, estimatedTimestamps);
-          port.disconnect();
-          polishPortRef.current = null;
-          if (msg.failedBatches) {
-            showToast(`部分精校完成（${msg.failedBatches} 批失败，可重试）`);
-          } else if (typeof msg.changedCount === 'number' && msg.changedCount > 0) {
-            showToast(`精校完成（修正 ${msg.changedCount} 处）`);
-          } else {
-            showToast('精校完成（字幕已较准确）');
-          }
-        } else if (msg.type === 'ERROR') {
-          settled = true;
-          setErrorMsg(msg.error);
-          setPolishing(false);
-          setPolishProgress(null);
-          port.disconnect();
-          polishPortRef.current = null;
-        }
-      });
-
-      port.postMessage({
-        type: 'START_POLISH',
-        video,
-        cues,
-        settings: latestSettings,
-      });
+      openPortSession<LlmPortMessage>(
+        'sublite-llm',
+        polishPortRef,
+        {
+          type: 'START_POLISH',
+          video,
+          cues,
+          settings: latestSettings,
+        },
+        {
+          onUnexpectedDisconnect: () => {
+            setPolishing(false);
+            setPolishProgress(null);
+            setErrorMsg('精校后台连接已断开，请重试（若刚更新插件请刷新页面）');
+          },
+          onMessage: (msg, finish) => {
+            if (msg.type === 'POLISH_PROGRESS') {
+              setPolishProgress(msg.event);
+              if (msg.event.updates && msg.event.updates.length > 0) {
+                const updates = msg.event.updates;
+                setCues((prev) => {
+                  const next = prev.slice();
+                  for (const u of updates) {
+                    if (next[u.index]) {
+                      next[u.index] = { ...next[u.index], text: u.text };
+                    }
+                  }
+                  return next;
+                });
+              } else if (msg.event.cues && msg.event.cues.length > 0) {
+                setCues(msg.event.cues);
+              }
+            } else if (msg.type === 'POLISH_DONE') {
+              finish();
+              const nextSource: TranscriptSource = msg.failedBatches ? 'asr' : 'asr-polished';
+              setCues(msg.cues);
+              setSource(nextSource);
+              setPolishing(false);
+              setPolishProgress(null);
+              void persistCache(video, msg.cues, nextSource, summaries, estimatedTimestamps);
+              if (msg.failedBatches) {
+                showToast(`部分精校完成（${msg.failedBatches} 批失败，可重试）`);
+              } else if (typeof msg.changedCount === 'number' && msg.changedCount > 0) {
+                showToast(`精校完成（修正 ${msg.changedCount} 处）`);
+              } else {
+                showToast('精校完成（字幕已较准确）');
+              }
+            } else if (msg.type === 'ERROR') {
+              finish();
+              setErrorMsg(msg.error);
+              setPolishing(false);
+              setPolishProgress(null);
+            }
+          },
+        },
+      );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : String(err));
       setPolishing(false);
@@ -619,7 +683,7 @@ export function SubliteApp({ videoKey, pageUrl, layout = 'inline' }: SubliteAppP
     }
   };
 
-  // Generate AI Summary (streaming)
+  // Generate AI Summary (rAF-buffered streaming)
   const handleGenerateSummary = async (preset: SummaryPresetId, force = false) => {
     if (!video || cues.length === 0) return;
     setActivePreset(preset);
@@ -627,12 +691,7 @@ export function SubliteApp({ videoKey, pageUrl, layout = 'inline' }: SubliteAppP
 
     if (!force && summaries[preset]) return;
 
-    try {
-      llmPortRef.current?.disconnect();
-    } catch {
-      // Ignore
-    }
-
+    disconnectPortRef(llmPortRef);
     setSummaryStreaming(true);
     setSummaries((prev) => ({ ...prev, [preset]: '' }));
 
@@ -640,58 +699,58 @@ export function SubliteApp({ videoKey, pageUrl, layout = 'inline' }: SubliteAppP
       const latestSettings = await loadSettings();
       setSettings(latestSettings);
 
-      const port = chrome.runtime.connect({ name: 'sublite-llm' });
-      llmPortRef.current = port;
-      let settled = false;
-
-      port.onDisconnect.addListener(() => {
-        if (llmPortRef.current === port) llmPortRef.current = null;
-        if (!settled) {
-          settled = true;
-          setSummaryStreaming(false);
-          setSummaryError('总结后台连接中断，请点击重新生成');
-        }
+      const chunkBuffer = createRafChunkBuffer((chunk) => {
+        setSummaries((prev) => ({
+          ...prev,
+          [preset]: (prev[preset] || '') + chunk,
+        }));
       });
 
-      port.onMessage.addListener((msg: LlmPortMessage) => {
-        if (msg.type === 'CHUNK') {
-          setSummaries((prev) => ({
-            ...prev,
-            [preset]: (prev[preset] || '') + msg.text,
-          }));
-        } else if (msg.type === 'DONE') {
-          settled = true;
-          setSummaryStreaming(false);
-          setSummaries((prev) => {
-            const next = { ...prev, [preset]: msg.fullText };
-            void persistCache(video, cues, source, next, estimatedTimestamps);
-            return next;
-          });
-          port.disconnect();
-          llmPortRef.current = null;
-        } else if (msg.type === 'ERROR') {
-          settled = true;
-          setSummaryStreaming(false);
-          setSummaryError(msg.error);
-          port.disconnect();
-          llmPortRef.current = null;
-        }
-      });
-
-      port.postMessage({
-        type: 'START_SUMMARY',
-        video,
-        cues,
-        preset,
-        settings: latestSettings,
-      });
+      openPortSession<LlmPortMessage>(
+        'sublite-llm',
+        llmPortRef,
+        {
+          type: 'START_SUMMARY',
+          sessionId,
+          video,
+          cues,
+          preset,
+          settings: latestSettings,
+        },
+        {
+          onUnexpectedDisconnect: () => {
+            chunkBuffer.cancel();
+            setSummaryStreaming(false);
+            setSummaryError('总结后台连接中断，请点击重新生成');
+          },
+          onMessage: (msg, finish) => {
+            if (msg.type === 'CHUNK') {
+              chunkBuffer.push(msg.text);
+            } else if (msg.type === 'DONE') {
+              chunkBuffer.cancel();
+              finish();
+              setSummaryStreaming(false);
+              setSummaries((prev) => {
+                const next = { ...prev, [preset]: msg.fullText };
+                void persistCache(video, cues, source, next, estimatedTimestamps);
+                return next;
+              });
+            } else if (msg.type === 'ERROR') {
+              chunkBuffer.cancel();
+              finish();
+              setSummaryStreaming(false);
+              setSummaryError(msg.error);
+            }
+          },
+        },
+      );
     } catch (err) {
       setSummaryStreaming(false);
       setSummaryError(err instanceof Error ? err.message : String(err));
     }
   };
 
-  // Follow-up Q&A over transcript
+  // Follow-up Q&A over transcript (rAF-buffered streaming)
   const handleAskQuestion = async (e: Event) => {
     e.preventDefault();
     const q = qaInput.trim();
@@ -708,57 +767,51 @@ export function SubliteApp({ videoKey, pageUrl, layout = 'inline' }: SubliteAppP
       const latestSettings = await loadSettings();
       setSettings(latestSettings);
 
-      try {
-        llmPortRef.current?.disconnect();
-      } catch {
-        // Ignore
-      }
-
-      const port = chrome.runtime.connect({ name: 'sublite-llm' });
-      llmPortRef.current = port;
-      let settled = false;
-
-      port.onDisconnect.addListener(() => {
-        if (llmPortRef.current === port) llmPortRef.current = null;
-        if (!settled) {
-          settled = true;
-          setQaStreaming(false);
-          setSummaryError('问答后台连接中断，请重试');
-        }
+      const chunkBuffer = createRafChunkBuffer((chunk) => {
+        setQaHistory((cur) => {
+          const copy = [...cur];
+          const last = copy[copy.length - 1];
+          if (last && last.role === 'assistant') {
+            copy[copy.length - 1] = { ...last, content: last.content + chunk };
+          }
+          return copy;
+        });
       });
 
-      port.onMessage.addListener((msg: LlmPortMessage) => {
-        if (msg.type === 'CHUNK') {
-          setQaHistory((cur) => {
-            const copy = [...cur];
-            const last = copy[copy.length - 1];
-            if (last && last.role === 'assistant') {
-              copy[copy.length - 1] = { ...last, content: last.content + msg.text };
+      openPortSession<LlmPortMessage>(
+        'sublite-llm',
+        llmPortRef,
+        {
+          type: 'START_QA',
+          sessionId,
+          video,
+          cues,
+          history: prevHistory,
+          question: q,
+          settings: latestSettings,
+        },
+        {
+          onUnexpectedDisconnect: () => {
+            chunkBuffer.flushNow();
+            setQaStreaming(false);
+            setSummaryError('问答后台连接中断，请重试');
+          },
+          onMessage: (msg, finish) => {
+            if (msg.type === 'CHUNK') {
+              chunkBuffer.push(msg.text);
+            } else if (msg.type === 'DONE') {
+              chunkBuffer.flushNow();
+              finish();
+              setQaStreaming(false);
+            } else if (msg.type === 'ERROR') {
+              chunkBuffer.flushNow();
+              finish();
+              setQaStreaming(false);
+              setSummaryError(msg.error);
             }
-            return copy;
-          });
-        } else if (msg.type === 'DONE') {
-          settled = true;
-          setQaStreaming(false);
-          port.disconnect();
-          llmPortRef.current = null;
-        } else if (msg.type === 'ERROR') {
-          settled = true;
-          setQaStreaming(false);
-          setSummaryError(msg.error);
-          port.disconnect();
-          llmPortRef.current = null;
-        }
-      });
-
-      port.postMessage({
-        type: 'START_QA',
-        video,
-        cues,
-        history: prevHistory,
-        question: q,
-        settings: latestSettings,
-      });
+          },
+        },
+      );
     } catch (err) {
       setQaStreaming(false);
       setSummaryError(err instanceof Error ? err.message : String(err));
@@ -893,6 +946,8 @@ export function SubliteApp({ videoKey, pageUrl, layout = 'inline' }: SubliteAppP
     (errorMsg.includes('本地轻量桥接') ||
       errorMsg.includes('本地 Companion') ||
       errorMsg.includes('超过云端单次上限'));
+
+  const handleToggleFollow = useCallback(() => setAutoFollow((v) => !v), []);
 
   const motion = settings.enableAnimations ? 'on' : 'off';
 
@@ -1232,7 +1287,7 @@ export function SubliteApp({ videoKey, pageUrl, layout = 'inline' }: SubliteAppP
             autoFollow={autoFollow}
             cueListRef={cueListRef}
             onSearchChange={setSearchQuery}
-            onToggleFollow={() => setAutoFollow((v) => !v)}
+            onToggleFollow={handleToggleFollow}
             onSeek={seekVideo}
           />
         )}

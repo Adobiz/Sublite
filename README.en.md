@@ -38,7 +38,7 @@ No captions? Transcribe the audio, ask questions and read the math behind each a
 
 Open the subtitle panel on a video page to read existing captions without an API key. For transcription or AI summaries, configure the corresponding provider in the extension popup. Cloud providers receive the audio or text they process.
 
-> **New in v0.4.0** · Drag the bottom handle to resize the transcript or double-click it to reset. Open AI to ask a question directly. Click the version badge to check for updates and download Companion separately.
+> **New in v0.5.0** · Added OpenCode Go preset plus optional Temperature, Provider Options (JSON), and Custom Headers. Offloaded KaTeX rendering to the background worker (−70% content script size to ~106 KB), sped up subtitle sync/streaming UI, and parallelized Companion chunk transcription.
 
 ### Download
 
@@ -47,7 +47,7 @@ Open the subtitle panel on a video page to read existing captions without an API
 | Chrome | [![Chrome Version][chrome-version-shield]][release-link] | [GitHub Releases][release-link] (Brave / Arc / Vivaldi) |
 | Edge | [![Edge Version][edge-version-shield]][release-link] | [GitHub Releases][release-link] (Edge MV3) |
 | Firefox | [![Firefox Version][firefox-version-shield]][release-link] | [GitHub Releases][release-link] (Firefox 128+ MV3) |
-| Companion | [v0.4.0][release-link] | [GitHub Releases][release-link] (optional local bridge) |
+| Companion | [v0.5.0][release-link] | [GitHub Releases][release-link] (optional local bridge) |
 | Sources | [![Sources Version][sources-version-shield]][release-link] | [GitHub Releases][release-link] (Source Archive) |
 
 ### Install or update
@@ -112,14 +112,14 @@ pnpm build:firefox  # Production build (Firefox MV3)
 [image-banner]: ./assets/banner.svg
 [chinese-shield]: https://img.shields.io/badge/简体中文-52525B?style=flat-square
 [english-shield]: https://img.shields.io/badge/English-4F46E5?style=flat-square
-[version-shield]: https://img.shields.io/badge/version-0.4.0-4F46E5?style=flat-square
+[version-shield]: https://img.shields.io/badge/version-0.5.0-4F46E5?style=flat-square
 [chrome-shield]: https://img.shields.io/badge/Chrome-supported-4285F4?style=flat-square&logo=googlechrome&logoColor=white
 [edge-shield]: https://img.shields.io/badge/Edge-supported-0078D7?style=flat-square&logo=microsoftedge&logoColor=white
 [firefox-shield]: https://img.shields.io/badge/Firefox-128%2B-FF7139?style=flat-square&logo=firefoxbrowser&logoColor=white
-[chrome-version-shield]: https://img.shields.io/badge/Chrome%20Version-v0.4.0-D9A406?style=flat-square&labelColor=000000
-[edge-version-shield]: https://img.shields.io/badge/Edge%20Version-v0.4.0-0078D7?style=flat-square&labelColor=000000
-[firefox-version-shield]: https://img.shields.io/badge/Firefox%20Version-v0.4.0-E66000?style=flat-square&labelColor=000000
-[sources-version-shield]: https://img.shields.io/badge/Sources-v0.4.0-6366F1?style=flat-square&labelColor=000000
+[chrome-version-shield]: https://img.shields.io/badge/Chrome%20Version-v0.5.0-D9A406?style=flat-square&labelColor=000000
+[edge-version-shield]: https://img.shields.io/badge/Edge%20Version-v0.5.0-0078D7?style=flat-square&labelColor=000000
+[firefox-version-shield]: https://img.shields.io/badge/Firefox%20Version-v0.5.0-E66000?style=flat-square&labelColor=000000
+[sources-version-shield]: https://img.shields.io/badge/Sources-v0.5.0-6366F1?style=flat-square&labelColor=000000
 [bundle-shield]: https://img.shields.io/badge/bundle-~548%20KB-10B981?style=flat-square
 [mv3-shield]: https://img.shields.io/badge/Manifest-V3-6366F1?style=flat-square
 [stack-shield]: https://img.shields.io/badge/WXT%20%2B%20Preact-TypeScript-3178C6?style=flat-square

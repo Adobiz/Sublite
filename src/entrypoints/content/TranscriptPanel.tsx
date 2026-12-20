@@ -1,15 +1,16 @@
-import { TranscriptResize } from './TranscriptResize';
 import type { RefObject } from 'preact';
+import { memo } from 'preact/compat';
+import { useMemo } from 'preact/hooks';
 import { formatTimestamp } from '../../shared/formatters';
 import type { SubtitleCue } from '../../shared/types';
 import { FollowIcon, SearchIcon } from './Icons';
+import { TranscriptResize } from './TranscriptResize';
 
-function highlightMatches(text: string, query: string) {
-  if (!query.trim()) return text;
-  const escaped = query.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const parts = text.split(new RegExp(`(${escaped})`, 'gi'));
+function renderHighlightedText(text: string, highlightRe: RegExp | null, lowerQuery: string) {
+  if (!highlightRe) return text;
+  const parts = text.split(highlightRe);
   return parts.map((part, i) =>
-    part.toLowerCase() === query.trim().toLowerCase() ? (
+    part.toLowerCase() === lowerQuery ? (
       <mark key={i} class="sl-highlight">
         {part}
       </mark>
@@ -18,6 +19,36 @@ function highlightMatches(text: string, query: string) {
     ),
   );
 }
+
+interface CueRowProps {
+  cue: SubtitleCue;
+  index: number;
+  active: boolean;
+  highlightRe: RegExp | null;
+  lowerQuery: string;
+  onSeek: (seconds: number) => void;
+}
+
+const CueRow = memo(function CueRow({
+  cue,
+  index,
+  active,
+  highlightRe,
+  lowerQuery,
+  onSeek,
+}: CueRowProps) {
+  return (
+    <button
+      type="button"
+      data-cue-idx={index}
+      class={`sl-cue-row ${active ? 'active' : ''}`}
+      onClick={() => onSeek(cue.start)}
+    >
+      <span class="sl-cue-time">{formatTimestamp(cue.start)}</span>
+      <span class="sl-cue-text">{renderHighlightedText(cue.text, highlightRe, lowerQuery)}</span>
+    </button>
+  );
+});
 
 interface TranscriptPanelProps {
   filteredCues: Array<{ cue: SubtitleCue; index: number }>;
@@ -31,7 +62,7 @@ interface TranscriptPanelProps {
   onSeek: (seconds: number) => void;
 }
 
-export function TranscriptPanel({
+export const TranscriptPanel = memo(function TranscriptPanel({
   filteredCues,
   activeCueIdx,
   estimatedTimestamps,
@@ -42,6 +73,16 @@ export function TranscriptPanel({
   onToggleFollow,
   onSeek,
 }: TranscriptPanelProps) {
+  const { highlightRe, lowerQuery } = useMemo(() => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) return { highlightRe: null, lowerQuery: '' };
+    const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return {
+      highlightRe: new RegExp(`(${escaped})`, 'gi'),
+      lowerQuery: trimmed.toLowerCase(),
+    };
+  }, [searchQuery]);
+
   return (
     <div key="transcript" class="sl-tab-panel">
       {estimatedTimestamps && (
@@ -90,20 +131,19 @@ export function TranscriptPanel({
           </div>
         ) : (
           filteredCues.map(({ cue, index }) => (
-            <button
+            <CueRow
               key={index}
-              type="button"
-              data-cue-idx={index}
-              class={`sl-cue-row ${index === activeCueIdx ? 'active' : ''}`}
-              onClick={() => onSeek(cue.start)}
-            >
-              <span class="sl-cue-time">{formatTimestamp(cue.start)}</span>
-              <span class="sl-cue-text">{highlightMatches(cue.text, searchQuery)}</span>
-            </button>
+              cue={cue}
+              index={index}
+              active={index === activeCueIdx}
+              highlightRe={highlightRe}
+              lowerQuery={lowerQuery}
+              onSeek={onSeek}
+            />
           ))
         )}
       </div>
       <TranscriptResize listRef={cueListRef} />
     </div>
   );
-}
+});

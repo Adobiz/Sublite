@@ -113,6 +113,8 @@ async function downloadAudioWithProgress(
       const reader = res.body.getReader();
       const chunks: Uint8Array[] = [];
       let received = 0;
+      let lastEmitAt = 0;
+      let lastPercent = -1;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -128,15 +130,31 @@ async function downloadAudioWithProgress(
           chunks.push(value);
           const percent =
             contentLength > 0 ? Math.min(99, Math.round((received / contentLength) * 100)) : undefined;
-          onProgress({
-            stage: 'downloading',
-            message: contentLength
-              ? `下载纯音轨 ${formatBytes(received)} / ${formatBytes(contentLength)}`
-              : `下载纯音轨 ${formatBytes(received)}`,
-            percent,
-          });
+          const now = Date.now();
+          const percentChanged = percent !== undefined && Math.abs(percent - lastPercent) >= 2;
+          const timeElapsed = lastEmitAt === 0 || now - lastEmitAt >= 120;
+          if (percentChanged || timeElapsed) {
+            lastEmitAt = now;
+            if (percent !== undefined) lastPercent = percent;
+            onProgress({
+              stage: 'downloading',
+              message: contentLength
+                ? `下载纯音轨 ${formatBytes(received)} / ${formatBytes(contentLength)}`
+                : `下载纯音轨 ${formatBytes(received)}`,
+              percent,
+            });
+          }
         }
       }
+
+      // Always report completion / 100% even if the last throttled update was skipped.
+      onProgress({
+        stage: 'downloading',
+        message: contentLength
+          ? `下载纯音轨 ${formatBytes(received)} / ${formatBytes(contentLength)}`
+          : `下载纯音轨 ${formatBytes(received)}`,
+        percent: 100,
+      });
 
       return new Blob(chunks as BlobPart[], { type: 'audio/mp4' });
     } catch (err) {

@@ -67,6 +67,13 @@ export const LLM_PRESETS: Record<LlmProviderPreset, ProviderPresetMeta> = {
     needsKey: true,
     hint: '聚合多模型，推荐 Gemini Flash / Claude Haiku',
   },
+  'opencode-go': {
+    label: 'OpenCode Go',
+    baseUrl: 'https://opencode.ai/inference/go/v1',
+    defaultModel: 'deepseek-v4.1-flash',
+    needsKey: true,
+    hint: 'OpenCode Go 官方 API，会自动携带 x-opencode-session；Base URL 使用 API 地址，不要填控制台页面',
+  },
   gemini: {
     label: 'Google Gemini (OpenAI 兼容)',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
@@ -103,6 +110,9 @@ export const DEFAULT_SETTINGS: SubliteSettings = {
     baseUrl: LLM_PRESETS.deepseek.baseUrl,
     apiKey: '',
     model: LLM_PRESETS.deepseek.defaultModel,
+    temperature: '',
+    providerOptions: '',
+    customHeaders: '',
   },
   asrProfiles: [],
   llmProfiles: [],

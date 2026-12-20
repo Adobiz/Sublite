@@ -1,3 +1,4 @@
+import { memo } from 'preact/compat';
 import { SUMMARY_PRESETS } from '../../shared/constants';
 import type { SummaryPresetId } from '../../shared/types';
 import { RefreshIcon, SendIcon } from './Icons';
@@ -18,7 +19,7 @@ interface SummaryPanelProps {
   onSeek: (seconds: number) => void;
 }
 
-export function SummaryPanel({
+export const SummaryPanel = memo(function SummaryPanel({
   activePreset,
   summaries,
   summaryStreaming,
@@ -117,4 +118,4 @@ export function SummaryPanel({
       </form>
     </div>
   );
-}
+});

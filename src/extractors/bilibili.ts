@@ -10,6 +10,7 @@ interface WbiKeyCache {
 }
 
 let wbiCache: WbiKeyCache | null = null;
+let pendingWbiKeys: Promise<{ imgKey: string; subKey: string } | null> | null = null;
 const WBI_TTL_MS = 30 * 60 * 1000;
 
 export function parseBilibiliUrl(href: string): { bvid?: string; aid?: number; page: number } {
@@ -43,10 +44,7 @@ async function fetchJsonWithCookies<T = any>(url: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-async function getWbiKeys(): Promise<{ imgKey: string; subKey: string } | null> {
-  if (wbiCache && Date.now() - wbiCache.fetchedAt < WBI_TTL_MS) {
-    return { imgKey: wbiCache.imgKey, subKey: wbiCache.subKey };
-  }
+async function fetchWbiKeys(): Promise<{ imgKey: string; subKey: string } | null> {
   try {
     const nav = await fetchJsonWithCookies<any>('https://api.bilibili.com/x/web-interface/nav');
     const imgUrl = nav?.data?.wbi_img?.img_url;
@@ -65,6 +63,49 @@ async function getWbiKeys(): Promise<{ imgKey: string; subKey: string } | null> 
   return null;
 }
 
+async function getWbiKeys(): Promise<{ imgKey: string; subKey: string } | null> {
+  if (wbiCache && Date.now() - wbiCache.fetchedAt < WBI_TTL_MS) {
+    return { imgKey: wbiCache.imgKey, subKey: wbiCache.subKey };
+  }
+  if (!pendingWbiKeys) {
+    pendingWbiKeys = fetchWbiKeys().finally(() => {
+      pendingWbiKeys = null;
+    });
+  }
+  return pendingWbiKeys;
+}
+
+interface BilibiliContextInput {
+  videoId: string;
+  page: number;
+  url?: string;
+  title?: string;
+  description?: string;
+  author?: string;
+  duration?: number;
+  bvid?: string;
+  aid?: number;
+  cid?: number;
+}
+
+function buildBilibiliContext(input: BilibiliContextInput): VideoContext {
+  const canonicalUrl = `https://www.bilibili.com/video/${input.videoId}${input.page > 1 ? `?p=${input.page}` : ''}`;
+  return {
+    platform: 'bilibili',
+    key: `bilibili:${input.videoId}_p${input.page}`,
+    videoId: input.videoId,
+    url: input.url ?? canonicalUrl,
+    title: input.title || document.title.replace(/_哔哩哔哩_bilibili$/, '').trim(),
+    description: input.description || '',
+    author: input.author,
+    duration: input.duration,
+    bvid: input.bvid,
+    aid: input.aid,
+    cid: input.cid,
+    page: input.page,
+  };
+}
+
 export async function extractBilibiliVideoContext(href: string): Promise<VideoContext> {
   const { bvid: urlBvid, aid: urlAid, page } = parseBilibiliUrl(href);
   const probe = (await requestPageProbe()).bilibili;
@@ -78,20 +119,17 @@ export async function extractBilibiliVideoContext(href: string): Promise<VideoCo
 
   if (probeMatches && probe) {
     const videoId = probe.bvid || `av${probe.aid}`;
-    return {
-      platform: 'bilibili',
-      key: `bilibili:${videoId}_p${page}`,
+    return buildBilibiliContext({
       videoId,
-      url: `https://www.bilibili.com/video/${videoId}${page > 1 ? `?p=${page}` : ''}`,
-      title: probe.title || document.title.replace(/_哔哩哔哩_bilibili$/, '').trim(),
-      description: probe.desc || '',
+      page,
+      title: probe.title,
+      description: probe.desc,
       author: probe.author,
       duration: probe.duration,
       bvid: probe.bvid,
       aid: probe.aid,
       cid: probe.cid,
-      page,
-    };
+    });
   }
 
   // Fallback: fetch fresh metadata from Bilibili web API
@@ -111,20 +149,17 @@ export async function extractBilibiliVideoContext(href: string): Promise<VideoCo
         const pages = Array.isArray(data.pages) ? data.pages : [];
         const pageInfo = pages.find((p: any) => Number(p.page) === page) ?? pages[0];
         const videoId = data.bvid || `av${data.aid}`;
-        return {
-          platform: 'bilibili',
-          key: `bilibili:${videoId}_p${page}`,
+        return buildBilibiliContext({
           videoId,
-          url: `https://www.bilibili.com/video/${videoId}${page > 1 ? `?p=${page}` : ''}`,
-          title: data.title || document.title.replace(/_哔哩哔哩_bilibili$/, '').trim(),
-          description: data.desc || '',
+          page,
+          title: data.title,
+          description: data.desc,
           author: data.owner?.name,
           duration: pageInfo?.duration || data.duration,
           bvid: data.bvid,
           aid: data.aid,
           cid: pageInfo?.cid || data.cid,
-          page,
-        };
+        });
       }
     } catch {
       // Fall through to DOM fallback
@@ -132,17 +167,13 @@ export async function extractBilibiliVideoContext(href: string): Promise<VideoCo
   }
 
   const fallbackId = urlBvid || (urlAid ? `av${urlAid}` : 'unknown');
-  return {
-    platform: 'bilibili',
-    key: `bilibili:${fallbackId}_p${page}`,
+  return buildBilibiliContext({
     videoId: fallbackId,
+    page,
     url: href,
-    title: document.title.replace(/_哔哩哔哩_bilibili$/, '').trim(),
-    description: '',
     bvid: urlBvid,
     aid: urlAid,
-    page,
-  };
+  });
 }
 
 export async function fetchBilibiliSubtitleTracks(video: VideoContext): Promise<SubtitleTrackInfo[]> {

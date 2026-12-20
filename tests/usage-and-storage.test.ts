@@ -43,10 +43,17 @@ describe('usage & storage persistence helpers', () => {
   });
 
   it('strips API keys cleanly when sanitizing settings for host-site mirror', () => {
-    const withKeys = mergeSettings({
+    const modeWithHeaders = mergeSettings({
       ...DEFAULT_SETTINGS,
       asr: { ...DEFAULT_SETTINGS.asr, apiKey: 'gsk_secret_123', model: 'whisper-large-v3-turbo' },
-      llm: { ...DEFAULT_SETTINGS.llm, apiKey: 'sk_secret_456', model: 'deepseek-chat' },
+      llm: {
+        ...DEFAULT_SETTINGS.llm,
+        apiKey: 'sk_secret_456',
+        model: 'deepseek-chat',
+        temperature: '0.7',
+        providerOptions: '{"thinking":{"type":"disabled"}}',
+        customHeaders: '{"Authorization":"Bearer header-secret","X-Trace":"abc"}',
+      },
       asrProfiles: [
         {
           id: 'asr_1',
@@ -59,7 +66,11 @@ describe('usage & storage persistence helpers', () => {
         {
           id: 'llm_1',
           name: 'DeepSeek',
-          config: { ...DEFAULT_SETTINGS.llm, apiKey: 'sk_profile_secret' },
+          config: {
+            ...DEFAULT_SETTINGS.llm,
+            apiKey: 'sk_profile_secret',
+            customHeaders: 'X-Profile-Secret: value',
+          },
           updatedAt: 200,
         },
       ],
@@ -70,13 +81,18 @@ describe('usage & storage persistence helpers', () => {
       md3Seed: 'sage',
     });
 
-    const sanitized = stripSettingsSecrets(withKeys);
+    const sanitized = stripSettingsSecrets(modeWithHeaders);
     expect(sanitized.asr.apiKey).toBe('');
     expect(sanitized.llm.apiKey).toBe('');
+    expect(sanitized.llm.customHeaders).toBe('');
+    expect(sanitized.llm.temperature).toBe('0.7');
+    expect(sanitized.llm.providerOptions).toBe('{"thinking":{"type":"disabled"}}');
     expect(sanitized.asrProfiles).toHaveLength(1);
     expect(sanitized.asrProfiles[0].config.apiKey).toBe('');
     expect(sanitized.llmProfiles).toHaveLength(1);
     expect(sanitized.llmProfiles[0].config.apiKey).toBe('');
+    expect(sanitized.llmProfiles[0].config.customHeaders).toBe('');
+    expect(modeWithHeaders.llm.customHeaders).toContain('header-secret');
     expect(sanitized.activeAsrProfileId).toBe('asr_1');
     expect(sanitized.activeLlmProfileId).toBe('llm_1');
     expect(sanitized.asr.model).toBe('whisper-large-v3-turbo');
@@ -84,6 +100,37 @@ describe('usage & storage persistence helpers', () => {
     expect(sanitized.enableAnimations).toBe(false);
     expect(sanitized.uiStyle).toBe('md3');
     expect(sanitized.md3Seed).toBe('sage');
+
+    expect(mergeSettings(undefined).llm.customHeaders).toBe('');
+    expect(mergeSettings(undefined).llm.providerOptions).toBe('');
+    expect(mergeSettings(undefined).llm.temperature).toBe('');
+    expect(
+      mergeSettings({
+        llm: {
+          ...DEFAULT_SETTINGS.llm,
+          customHeaders: 123 as unknown as string,
+          providerOptions: 123 as unknown as string,
+          temperature: 0.7 as unknown as string,
+        },
+      }).llm,
+    ).toMatchObject({ customHeaders: '', providerOptions: '', temperature: '' });
+    expect(
+      mergeSettings({
+        llmProfiles: [
+          {
+            id: 'llm_bad',
+            name: 'Bad headers',
+            config: {
+              ...DEFAULT_SETTINGS.llm,
+              customHeaders: null as unknown as string,
+              providerOptions: [] as unknown as string,
+              temperature: false as unknown as string,
+            },
+            updatedAt: 1,
+          },
+        ],
+      }).llmProfiles[0].config,
+    ).toMatchObject({ customHeaders: '', providerOptions: '', temperature: '' });
 
     const fallback = mergeSettings({ uiStyle: 'invalid' as any, md3Seed: 'unknown' as any });
     expect(fallback.uiStyle).toBe('minimal');

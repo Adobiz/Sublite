@@ -1,11 +1,10 @@
-import { checkUpdates } from '../services/updates';
-import { clearBilibiliAudioHeaderRule } from '../services/bilibili-audio-rule';
 import {
   DEFAULT_COMPANION_URL,
   isCompanionReachable,
   runAsrPipeline,
   testAsrConnection,
 } from '../services/asr';
+import { clearBilibiliAudioHeaderRule } from '../services/bilibili-audio-rule';
 import {
   polishCuesWithLlm,
   streamChatCompletion,
@@ -13,11 +12,14 @@ import {
   type ChatMessage,
   type TokenUsageMetrics,
 } from '../services/llm';
+import { renderMathBatch } from '../services/math-render';
+import { checkUpdates } from '../services/updates';
 import {
   clearCache,
   getAllCachedTranscripts,
   getCachedTranscript,
   getCacheStats,
+  getEmptyCacheStats,
   importCachedTranscripts,
   saveCachedTranscript,
 } from '../shared/cache';
@@ -40,13 +42,13 @@ import type {
   LlmPortRequest,
   SubliteBackupPayload,
   UsageAction,
-  UsageStore,
 } from '../shared/types';
 import {
   clearUsageStore,
   loadUsageStore,
   mergeUsageStore,
-  recordUsageEvent,
+  recordUsageEvents,
+  type RecordUsageInput,
 } from '../shared/usage';
 
 async function broadcastToVideoTabs(message: Record<string, unknown>): Promise<void> {
@@ -64,33 +66,42 @@ async function broadcastToVideoTabs(message: Record<string, unknown>): Promise<v
   }
 }
 
-async function recordLlmUsageAndMirror(
+function persistUsageAndMirrorAsync(inputs: RecordUsageInput[]): void {
+  if (inputs.length === 0) return;
+  void recordUsageEvents(inputs)
+    .then((latestUsage) => {
+      void broadcastToVideoTabs({ type: 'SUBLITE_MIRROR_USAGE', usage: latestUsage });
+    })
+    .catch(() => {});
+}
+
+function recordLlmUsageAndMirrorAsync(
   action: UsageAction,
   llm: LlmConfig,
   usage: TokenUsageMetrics | null,
   videoTitle?: string,
-): Promise<void> {
+): void {
   if (!usage || usage.totalTokens <= 0) return;
-  const latestUsage = await recordUsageEvent({
-    kind: 'llm',
-    action,
-    provider: llm.preset,
-    model: llm.model || llm.preset,
-    inputTokens: usage.inputTokens,
-    outputTokens: usage.outputTokens,
-    totalTokens: usage.totalTokens,
-    estimated: usage.estimated,
-    videoTitle,
-  }).catch(() => null);
-  if (latestUsage) {
-    void broadcastToVideoTabs({ type: 'SUBLITE_MIRROR_USAGE', usage: latestUsage });
-  }
+  persistUsageAndMirrorAsync([
+    {
+      kind: 'llm',
+      action,
+      provider: llm.preset,
+      model: llm.model || llm.preset,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+      totalTokens: usage.totalTokens,
+      estimated: usage.estimated,
+      videoTitle,
+    },
+  ]);
 }
 
 async function runTrackedLlmStream(
   action: UsageAction,
   llm: LlmConfig,
   messages: ChatMessage[],
+  sessionId: string,
   videoTitle: string | undefined,
   signal: AbortSignal,
   safePost: (message: LlmPortMessage) => void,
@@ -102,13 +113,15 @@ async function runTrackedLlmStream(
     (delta) => safePost({ type: 'CHUNK', text: delta }),
     signal,
     {
+      sessionId,
       onUsage: (u) => {
         usageMetrics = u;
       },
     },
   );
-  await recordLlmUsageAndMirror(action, llm, usageMetrics, videoTitle);
+  // Deliver DONE to UI immediately without blocking on storage/sync writes
   safePost({ type: 'DONE', fullText });
+  recordLlmUsageAndMirrorAsync(action, llm, usageMetrics, videoTitle);
 }
 
 export default defineBackground(() => {
@@ -129,6 +142,10 @@ export default defineBackground(() => {
       (async () => {
         try {
           switch (msg.type) {
+            case 'MATH_RENDER': {
+              sendResponse({ ok: true, data: renderMathBatch(msg.items) });
+              return;
+            }
             case 'CHECK_UPDATES': {
               sendResponse({ ok: true, data: await checkUpdates(msg.manual) });
               return;
@@ -168,11 +185,8 @@ export default defineBackground(() => {
               return;
             }
             case 'CACHE_IMPORT_BULK': {
-              const settings = await loadSettings();
-              const imported = await importCachedTranscripts(
-                msg.records,
-                msg.maxEntries ?? settings.maxCacheEntries,
-              );
+              const maxEntries = msg.maxEntries ?? (await loadSettings()).maxCacheEntries;
+              const imported = await importCachedTranscripts(msg.records, maxEntries);
               sendResponse({ ok: true, data: { imported } });
               return;
             }
@@ -182,10 +196,12 @@ export default defineBackground(() => {
               return;
             }
             case 'CACHE_CLEAR': {
-              await clearCache();
-              await updateStorageMeta({ cacheClearedAt: Date.now() }, true);
-              await broadcastToVideoTabs({ type: 'SUBLITE_CLEAR_SITE_MIRROR' });
-              const stats = await getCacheStats();
+              await Promise.all([
+                clearCache(),
+                updateStorageMeta({ cacheClearedAt: Date.now() }, true),
+                broadcastToVideoTabs({ type: 'SUBLITE_CLEAR_SITE_MIRROR' }),
+              ]);
+              const stats = await getEmptyCacheStats();
               sendResponse({ ok: true, data: stats });
               return;
             }
@@ -219,8 +235,9 @@ export default defineBackground(() => {
               }
 
               let restoredSettings = false;
+              let effectiveSettings = await loadSettings();
               if (payload.settings && typeof payload.settings === 'object') {
-                const current = await loadSettings();
+                const current = effectiveSettings;
                 const incoming = mergeSettings(payload.settings);
                 // Keep existing API keys if imported backup stripped secrets
                 if (!incoming.asr.apiKey && current.asr.apiKey && incoming.asr.preset === current.asr.preset) {
@@ -228,6 +245,13 @@ export default defineBackground(() => {
                 }
                 if (!incoming.llm.apiKey && current.llm.apiKey && incoming.llm.preset === current.llm.preset) {
                   incoming.llm.apiKey = current.llm.apiKey;
+                }
+                if (
+                  !incoming.llm.customHeaders &&
+                  current.llm.customHeaders &&
+                  incoming.llm.preset === current.llm.preset
+                ) {
+                  incoming.llm.customHeaders = current.llm.customHeaders;
                 }
                 if (incoming.asrProfiles.length > 0 && current.asrProfiles.length > 0) {
                   const existingMap = new Map(current.asrProfiles.map((p) => [p.id, p]));
@@ -242,20 +266,27 @@ export default defineBackground(() => {
                   const existingMap = new Map(current.llmProfiles.map((p) => [p.id, p]));
                   incoming.llmProfiles = incoming.llmProfiles.map((p) => {
                     const prev = existingMap.get(p.id);
-                    return !p.config.apiKey && prev?.config.apiKey
-                      ? { ...p, config: { ...p.config, apiKey: prev.config.apiKey } }
-                      : p;
+                    if (!prev) return p;
+                    return {
+                      ...p,
+                      config: {
+                        ...p.config,
+                        apiKey: p.config.apiKey || prev.config.apiKey,
+                        customHeaders: p.config.customHeaders || prev.config.customHeaders,
+                      },
+                    };
                   });
                 }
-                await saveSettings(incoming);
+                effectiveSettings = await saveSettings(incoming);
                 restoredSettings = true;
               }
 
-              const settings = await loadSettings();
-              const importedTranscripts = Array.isArray(payload.transcripts)
-                ? await importCachedTranscripts(payload.transcripts, settings.maxCacheEntries)
-                : 0;
-              const restoredUsage = payload.usage ? await mergeUsageStore(payload.usage) : false;
+              const [importedTranscripts, restoredUsage] = await Promise.all([
+                Array.isArray(payload.transcripts)
+                  ? importCachedTranscripts(payload.transcripts, effectiveSettings.maxCacheEntries)
+                  : Promise.resolve(0),
+                payload.usage ? mergeUsageStore(payload.usage) : Promise.resolve(false),
+              ]);
 
               sendResponse({
                 ok: true,
@@ -269,9 +300,10 @@ export default defineBackground(() => {
               return;
             }
             case 'USAGE_CLEAR': {
-              await clearUsageStore();
-              await broadcastToVideoTabs({ type: 'SUBLITE_CLEAR_SITE_USAGE' });
-              const usage = await loadUsageStore();
+              const [usage] = await Promise.all([
+                clearUsageStore(),
+                broadcastToVideoTabs({ type: 'SUBLITE_CLEAR_SITE_USAGE' }),
+              ]);
               sendResponse({ ok: true, data: usage });
               return;
             }
@@ -281,14 +313,14 @@ export default defineBackground(() => {
               return;
             }
             case 'COMPANION_CHECK': {
-              const settings = await loadSettings();
-              const savedLocal = settings.asrProfiles.find(
-                (p) => p.config.preset === 'local' && p.config.baseUrl.trim(),
-              );
-              const endpoint =
-                msg.endpointUrl?.trim() ||
-                savedLocal?.config.baseUrl.trim() ||
-                DEFAULT_COMPANION_URL;
+              let endpoint = msg.endpointUrl?.trim();
+              if (!endpoint) {
+                const settings = await loadSettings();
+                const savedLocal = settings.asrProfiles.find(
+                  (p) => p.config.preset === 'local' && p.config.baseUrl.trim(),
+                );
+                endpoint = savedLocal?.config.baseUrl.trim() || DEFAULT_COMPANION_URL;
+              }
               const online = await isCompanionReachable(endpoint);
               sendResponse({ ok: true, data: { online, endpoint } });
               return;
@@ -341,10 +373,18 @@ export default defineBackground(() => {
             controller.signal,
           );
 
-          // Persist ASR usage (+ optional auto-polish LLM usage)
-          let latestUsage: UsageStore | null = null;
+          // Deliver RESULT to UI immediately; persist usage in a single batched write
+          safePost({
+            type: 'RESULT',
+            cues: result.cues,
+            source: result.source,
+            estimatedTimestamps: result.estimatedTimestamps,
+            language: result.language,
+          });
+
+          const usageBatch: RecordUsageInput[] = [];
           if (result.asrUsage) {
-            latestUsage = await recordUsageEvent({
+            usageBatch.push({
               kind: 'asr',
               action: 'asr',
               provider: msg.settings.asr.preset,
@@ -356,10 +396,10 @@ export default defineBackground(() => {
               audioSeconds: result.asrUsage.audioSeconds,
               audioBytes: result.asrUsage.audioBytes,
               videoTitle: msg.video.title,
-            }).catch(() => null);
+            });
           }
           if (result.polishUsage && result.polishUsage.totalTokens > 0) {
-            latestUsage = await recordUsageEvent({
+            usageBatch.push({
               kind: 'llm',
               action: 'polish',
               provider: msg.settings.llm.preset,
@@ -369,19 +409,9 @@ export default defineBackground(() => {
               totalTokens: result.polishUsage.totalTokens,
               estimated: result.polishUsage.estimated,
               videoTitle: msg.video.title,
-            }).catch(() => latestUsage);
+            });
           }
-          if (latestUsage) {
-            void broadcastToVideoTabs({ type: 'SUBLITE_MIRROR_USAGE', usage: latestUsage });
-          }
-
-          safePost({
-            type: 'RESULT',
-            cues: result.cues,
-            source: result.source,
-            estimatedTimestamps: result.estimatedTimestamps,
-            language: result.language,
-          });
+          persistUsageAndMirrorAsync(usageBatch);
         } catch (err) {
           safePost({
             type: 'ERROR',
@@ -427,6 +457,7 @@ export default defineBackground(() => {
               'summary',
               msg.settings.llm,
               messages,
+              msg.sessionId,
               msg.video.title,
               controller.signal,
               safePost,
@@ -443,6 +474,7 @@ export default defineBackground(() => {
               'qa',
               msg.settings.llm,
               messages,
+              msg.sessionId,
               msg.video.title,
               controller.signal,
               safePost,
@@ -455,18 +487,18 @@ export default defineBackground(() => {
               controller.signal,
               (event) => safePost({ type: 'POLISH_PROGRESS', event }),
             );
-            await recordLlmUsageAndMirror(
-              'polish',
-              msg.settings.llm,
-              polished.usage,
-              msg.video.title,
-            );
             safePost({
               type: 'POLISH_DONE',
               cues: polished.cues,
               changedCount: polished.changedCount,
               failedBatches: polished.failedBatches,
             });
+            recordLlmUsageAndMirrorAsync(
+              'polish',
+              msg.settings.llm,
+              polished.usage,
+              msg.video.title,
+            );
           }
         } catch (err) {
           safePost({

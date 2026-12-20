@@ -123,25 +123,28 @@ export function buildSummaryMessages(
     .filter(Boolean)
     .join('\n');
 
-  const taskPrompts: Record<SummaryPresetId, string> = {
-    summary: [
-      `请用 ${language} 输出简洁清晰的视频总结，不要废话，格式如下：`,
-      '1. **一句话结论**（1-2 句直击核心）',
-      '2. **核心内容**（3-6 条要点，每条可在末尾附上对应时间戳如 [02:15]）',
-      '3. **适合人群 / 行动建议**（可选，1-2 句）',
-    ].join('\n'),
-    outline: [
+  let taskPrompt: string;
+  if (preset === 'outline') {
+    taskPrompt = [
       `请用 ${language} 为视频生成按时间顺序排列的「章节时间线大纲」，严格遵守：`,
       '- 每章一行，格式为 `- [MM:SS] **章节标题**：1-2 句精炼概括`',
       '- 时间戳必须来自字幕中真实出现的时间点，方便点击跳转',
       '- 按视频实际内容划分为 4-10 个章节，紧凑无冗余',
-    ].join('\n'),
-    keypoints: [
+    ].join('\n');
+  } else if (preset === 'keypoints') {
+    taskPrompt = [
       `请用 ${language} 提炼视频中最值得记录的干货、观点、工具、数据或金句：`,
       '- 使用分点列表，突出具体名词、参数、方法论和原话出处时间戳 [MM:SS]',
       '- 剔除寒暄、口水话和重复内容',
-    ].join('\n'),
-  };
+    ].join('\n');
+  } else {
+    taskPrompt = [
+      `请用 ${language} 输出简洁清晰的视频总结，不要废话，格式如下：`,
+      '1. **一句话结论**（1-2 句直击核心）',
+      '2. **核心内容**（3-6 条要点，每条可在末尾附上对应时间戳如 [02:15]）',
+      '3. **适合人群 / 行动建议**（可选，1-2 句）',
+    ].join('\n');
+  }
 
   return [
     {
@@ -151,7 +154,7 @@ export function buildSummaryMessages(
     },
     {
       role: 'user',
-      content: `${meta}\n\n${taskPrompts[preset]}\n\n---\n字幕内容：\n${transcript}`,
+      content: `${meta}\n\n${taskPrompt}\n\n---\n字幕内容：\n${transcript}`,
     },
   ];
 }
@@ -220,21 +223,25 @@ export function buildPolishBatchMessages(
   ];
 }
 
+const THINK_BLOCK_RE = /<think>[\s\S]*?<\/think>/gi;
+const LINE_BREAK_RE = /\r?\n/;
+const BRACKET_NUMBERED_RE =
+  /^(?:[-*•]\s*)?(?:\*{1,2})?(?:\[|【)(\d+)(?:\]|】)(?:\*{1,2})?\s*(?:[:：\-—]\s*)?(.+?)\s*$/;
+const PLAIN_NUMBERED_RE = /^(?:[-*•]\s*)?(\d+)\s*[.)、:：]\s*(.+?)\s*$/;
+
 /** Parse polished numbered output back into cue text map */
 export function parsePolishedBatch(output: string, validIndices?: Set<number>): Map<number, string> {
   const map = new Map<number, string>();
   // Remove reasoning blocks (e.g. DeepSeek-R1 / Qwen3 <think>...</think>) before parsing
-  const cleaned = output.replace(/<think>[\s\S]*?<\/think>/gi, '');
-  const lines = cleaned.split(/\r?\n/);
+  const cleaned = output.replace(THINK_BLOCK_RE, '');
+  const lines = cleaned.split(LINE_BREAK_RE);
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line || line.startsWith('```')) continue;
 
     // Match [12] text, 【12】 text, **[12]** text, - [12]: text, etc.
-    const bracketMatch = line.match(
-      /^(?:[-*•]\s*)?(?:\*{1,2})?(?:\[|【)(\d+)(?:\]|】)(?:\*{1,2})?\s*(?:[:：\-—]\s*)?(.+?)\s*$/,
-    );
+    const bracketMatch = line.match(BRACKET_NUMBERED_RE);
     if (bracketMatch) {
       const idx = Number(bracketMatch[1]);
       const text = bracketMatch[2].trim();
@@ -246,7 +253,7 @@ export function parsePolishedBatch(output: string, validIndices?: Set<number>): 
 
     // Fallback: plain numbered list like "12. text" or "12) text" only when index is expected
     if (validIndices) {
-      const plainMatch = line.match(/^(?:[-*•]\s*)?(\d+)\s*[.)、:：]\s*(.+?)\s*$/);
+      const plainMatch = line.match(PLAIN_NUMBERED_RE);
       if (plainMatch) {
         const idx = Number(plainMatch[1]);
         const text = plainMatch[2].trim();

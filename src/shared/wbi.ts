@@ -10,6 +10,26 @@ const MIXIN_KEY_ENC_TAB = [
   22, 25, 54, 21, 56, 59, 6, 63, 57, 62, 11, 36, 20, 34, 44, 52,
 ];
 
+const MD5_SHIFT_TABLE = [
+  7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+  5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
+  4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+  6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+];
+
+const MD5_SINE_TABLE = (() => {
+  const k = new Uint32Array(64);
+  for (let i = 0; i < 64; i++) {
+    k[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000) >>> 0;
+  }
+  return k;
+})();
+
+const CHR_FILTER = /[!'()*]/g;
+
+let cachedMixinKeyKey = '';
+let cachedMixinKey = '';
+
 function rotateLeft(value: number, shift: number): number {
   return (value << shift) | (value >>> (32 - shift));
 }
@@ -35,17 +55,6 @@ export function md5(input: string): string {
   let b0 = 0xefcdab89;
   let c0 = 0x98badcfe;
   let d0 = 0x10325476;
-
-  const s = [
-    7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
-    5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
-    4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
-    6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
-  ];
-  const k = new Uint32Array(64);
-  for (let i = 0; i < 64; i++) {
-    k[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000) >>> 0;
-  }
 
   for (let offset = 0; offset < paddedLen; offset += 64) {
     const m = new Uint32Array(16);
@@ -78,8 +87,8 @@ export function md5(input: string): string {
       const nextD = d;
       d = c;
       c = b;
-      const sum = addUnsigned(addUnsigned(a, f), addUnsigned(k[i], m[g]));
-      b = addUnsigned(b, rotateLeft(sum, s[i]));
+      const sum = addUnsigned(addUnsigned(a, f), addUnsigned(MD5_SINE_TABLE[i], m[g]));
+      b = addUnsigned(b, rotateLeft(sum, MD5_SHIFT_TABLE[i]));
       a = nextD;
     }
 
@@ -102,10 +111,14 @@ export function md5(input: string): string {
 }
 
 export function getMixinKey(imgKey: string, subKey: string): string {
+  const cacheKey = `${imgKey}:${subKey}`;
+  if (cacheKey === cachedMixinKeyKey) return cachedMixinKey;
   const orig = imgKey + subKey;
-  return MIXIN_KEY_ENC_TAB.map((i) => orig[i] ?? '')
+  cachedMixinKey = MIXIN_KEY_ENC_TAB.map((i) => orig[i] ?? '')
     .join('')
     .slice(0, 32);
+  cachedMixinKeyKey = cacheKey;
+  return cachedMixinKey;
 }
 
 export function extractWbiKeyFromUrl(url: string): string {
@@ -122,10 +135,9 @@ export function signWbiParams(
 ): string {
   const mixinKey = getMixinKey(imgKey, subKey);
   const signed: Record<string, string> = {};
-  const chrFilter = /[!'()*]/g;
 
   for (const [key, val] of Object.entries({ ...params, wts: nowSec })) {
-    signed[key] = String(val).replace(chrFilter, '');
+    signed[key] = String(val).replace(CHR_FILTER, '');
   }
 
   const query = Object.keys(signed)

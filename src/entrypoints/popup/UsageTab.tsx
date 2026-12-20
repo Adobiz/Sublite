@@ -1,5 +1,5 @@
 import { useMemo } from 'preact/hooks';
-import { formatBytes } from '../../shared/formatters';
+import { formatBytes, formatShortTime } from '../../shared/formatters';
 import { getModelBrandTheme } from '../../shared/model-colors';
 import type { ModelUsageBucket, UsageAction, UsageStore } from '../../shared/types';
 import {
@@ -15,21 +15,6 @@ const ACTION_LABELS: Record<UsageAction, string> = {
   summary: 'AI 总结',
   qa: '视频追问',
 };
-
-function formatShortTime(ts: number): string {
-  if (!ts) return '';
-  const d = new Date(ts);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const now = new Date();
-  const sameDay =
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate();
-  if (sameDay) {
-    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  }
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 interface UsageTabProps {
   usage: UsageStore;

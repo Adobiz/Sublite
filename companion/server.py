@@ -30,15 +30,18 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from pathlib import Path
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 MAX_SINGLE_UPLOAD_BYTES = 23 * 1024 * 1024  # 23 MB safe threshold under 25 MB Whisper limit
 CHUNK_DURATION_SEC = 900  # 15 minutes per chunk for long videos
 
@@ -50,6 +53,53 @@ PRESET_DEFAULTS = {
 
 _LOCAL_WHISPER_MODEL: Any = None
 _LOCAL_WHISPER_MODEL_NAME: str = ""
+_LOCAL_WHISPER_LOCK = threading.Lock()
+
+_BINARY_PATHS: dict[str, str | None] = {}
+_FASTER_WHISPER_AVAILABLE: bool | None = None
+_PROXY_CACHE_TTL_SEC = 60.0
+_PROXY_CACHE: dict[str, tuple[float, str]] = {}
+_PROXY_CACHE_LOCK = threading.Lock()
+
+
+def resolve_binary(name: str, refresh: bool = False) -> str | None:
+    """Return a cached absolute binary path, probing lazily if the cache was not warmed."""
+    if not refresh and name in _BINARY_PATHS:
+        return _BINARY_PATHS[name]
+    path = shutil.which(name)
+    _BINARY_PATHS[name] = path
+    return path
+
+
+def has_faster_whisper(refresh: bool = False) -> bool:
+    """Return whether faster-whisper is importable, cached after the first check."""
+    global _FASTER_WHISPER_AVAILABLE
+    if refresh or _FASTER_WHISPER_AVAILABLE is None:
+        try:
+            _FASTER_WHISPER_AVAILABLE = importlib.util.find_spec("faster_whisper") is not None
+        except (ImportError, ValueError):
+            _FASTER_WHISPER_AVAILABLE = False
+    return _FASTER_WHISPER_AVAILABLE
+
+
+def init_runtime_caches() -> None:
+    """Warm binary/package caches once at server startup."""
+    for name in ("yt-dlp", "ffmpeg", "curl"):
+        resolve_binary(name, refresh=True)
+    has_faster_whisper(refresh=True)
+
+
+def get_cached_proxy(explicit_proxy: str = "") -> str:
+    """Resolve proxy with a short TTL cache so scutil is not spawned on every request."""
+    key = explicit_proxy.strip()
+    with _PROXY_CACHE_LOCK:
+        now = time.monotonic()
+        cached = _PROXY_CACHE.get(key)
+        if cached is not None and now - cached[0] < _PROXY_CACHE_TTL_SEC:
+            return cached[1]
+        resolved = detect_proxy(explicit_proxy)
+        _PROXY_CACHE[key] = (time.monotonic(), resolved)
+        return resolved
 
 
 def build_transcription_url(base_url: str) -> str:
@@ -111,7 +161,7 @@ def detect_proxy(explicit_proxy: str = "") -> str:
         if val:
             return val
 
-    if sys.platform == "darwin" and shutil.which("scutil"):
+    if sys.platform == "darwin" and resolve_binary("scutil"):
         try:
             out = subprocess.run(["scutil", "--proxy"], capture_output=True, text=True, timeout=3).stdout
             kv: dict[str, str] = {}
@@ -151,7 +201,7 @@ def download_audio_with_ytdlp(
     cookies_from_browser: str = "",
     proxy: str = "",
 ) -> tuple[str, float]:
-    yt_dlp_bin = shutil.which("yt-dlp")
+    yt_dlp_bin = resolve_binary("yt-dlp")
     if not yt_dlp_bin:
         raise RuntimeError(
             "未检测到 yt-dlp，请先安装（macOS: `brew install yt-dlp`，或 `pip install -U yt-dlp`）"
@@ -217,7 +267,7 @@ def split_audio_if_needed(audio_path: str, tmpdir: str) -> list[tuple[str, float
     if size <= MAX_SINGLE_UPLOAD_BYTES:
         return [(audio_path, 0.0)]
 
-    ffmpeg_bin = shutil.which("ffmpeg")
+    ffmpeg_bin = resolve_binary("ffmpeg")
     if not ffmpeg_bin:
         raise RuntimeError(
             f"音轨体积 {size / (1024 * 1024):.1f} MB 超过单次上限，请安装 ffmpeg 以启用自动分段识别"
@@ -271,7 +321,7 @@ def call_cloud_asr_file(
     host = urllib.parse.urlparse(url).hostname or url
     effective_proxy = proxy if (explicit_proxy or (proxy and not is_direct_cn_or_local_host(url))) else ""
 
-    curl_bin = shutil.which("curl")
+    curl_bin = resolve_binary("curl")
 
     def send_via_curl(verbose_json: bool) -> tuple[int, str]:
         cmd = [
@@ -285,7 +335,7 @@ def call_cloud_asr_file(
             "POST",
             url,
             "-H",
-            "User-Agent: Sublite-Companion/0.1",
+            f"User-Agent: Sublite-Companion/{VERSION}",
             "-F",
             f"file=@{audio_path};type={mime};filename={filename}",
             "-F",
@@ -339,13 +389,21 @@ def call_cloud_asr_file(
         body, content_type = encode_multipart(fields, ("file", filename, mime, audio_bytes))
         headers = {
             "Content-Type": content_type,
-            "User-Agent": "Sublite-Companion/0.1",
+            "User-Agent": f"Sublite-Companion/{VERSION}",
         }
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
 
         req = urllib.request.Request(url, data=body, headers=headers, method="POST")
         try:
+            if effective_proxy:
+                opener = urllib.request.build_opener(
+                    urllib.request.ProxyHandler(
+                        {"http": effective_proxy, "https": effective_proxy}
+                    )
+                )
+                with opener.open(req, timeout=240) as resp:
+                    return json.loads(resp.read().decode("utf-8"))
             with urllib.request.urlopen(req, timeout=240) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except TimeoutError as err:
@@ -400,7 +458,8 @@ def transcribe_via_cloud(
     usage_total = 0
     has_usage = False
 
-    for chunk_path, offset_sec in chunks:
+    def transcribe_chunk(item: tuple[str, float]) -> tuple[float, dict[str, Any]]:
+        chunk_path, offset_sec = item
         data = call_cloud_asr_file(
             base_url=base_url,
             api_key=api_key,
@@ -412,6 +471,14 @@ def transcribe_via_cloud(
             proxy=proxy,
             explicit_proxy=explicit_proxy,
         )
+        return offset_sec, data
+
+    chunk_results: list[tuple[float, dict[str, Any]]] = []
+    if chunks:
+        with ThreadPoolExecutor(max_workers=min(3, len(chunks))) as executor:
+            chunk_results = list(executor.map(transcribe_chunk, chunks))
+
+    for offset_sec, data in chunk_results:
         if not detected_lang and isinstance(data.get("language"), str):
             detected_lang = data["language"]
 
@@ -480,26 +547,27 @@ def transcribe_via_faster_whisper(
     if target_model == "faster-whisper":
         target_model = "small"
 
-    if _LOCAL_WHISPER_MODEL is None or _LOCAL_WHISPER_MODEL_NAME != target_model:
-        _LOCAL_WHISPER_MODEL = WhisperModel(target_model, device="auto", compute_type="int8")
-        _LOCAL_WHISPER_MODEL_NAME = target_model
+    with _LOCAL_WHISPER_LOCK:
+        if _LOCAL_WHISPER_MODEL is None or _LOCAL_WHISPER_MODEL_NAME != target_model:
+            _LOCAL_WHISPER_MODEL = WhisperModel(target_model, device="auto", compute_type="int8")
+            _LOCAL_WHISPER_MODEL_NAME = target_model
 
-    segments, info = _LOCAL_WHISPER_MODEL.transcribe(
-        audio_path,
-        language=language or None,
-        vad_filter=True,
-    )
-    cues = []
-    for seg in segments:
-        text = (seg.text or "").strip()
-        if text:
-            cues.append(
-                {
-                    "start": round(float(seg.start), 2),
-                    "end": round(float(seg.end), 2),
-                    "text": text,
-                }
-            )
+        segments, info = _LOCAL_WHISPER_MODEL.transcribe(
+            audio_path,
+            language=language or None,
+            vad_filter=True,
+        )
+        cues = []
+        for seg in segments:
+            text = (seg.text or "").strip()
+            if text:
+                cues.append(
+                    {
+                        "start": round(float(seg.start), 2),
+                        "end": round(float(seg.end), 2),
+                        "text": text,
+                    }
+                )
     if not cues:
         raise RuntimeError("faster-whisper 未识别到有效语音内容")
 
@@ -562,9 +630,9 @@ def make_handler(config: argparse.Namespace):
                         "service": "sublite-companion",
                         "version": VERSION,
                         "mode": config.mode,
-                        "ytDlp": bool(shutil.which("yt-dlp")),
-                        "ffmpeg": bool(shutil.which("ffmpeg")),
-                        "fasterWhisper": bool(importlib.util.find_spec("faster_whisper")),
+                        "ytDlp": bool(resolve_binary("yt-dlp")),
+                        "ffmpeg": bool(resolve_binary("ffmpeg")),
+                        "fasterWhisper": has_faster_whisper(),
                         "hasDefaultAsr": bool(config.asr_url and config.asr_key),
                     },
                 )
@@ -626,7 +694,7 @@ def make_handler(config: argparse.Namespace):
 
             with tempfile.TemporaryDirectory(prefix="sublite_asr_") as tmpdir:
                 try:
-                    resolved_proxy = detect_proxy(config.proxy)
+                    resolved_proxy = get_cached_proxy(config.proxy)
                     audio_path, duration = download_audio_with_ytdlp(
                         video_url=video_url,
                         tmpdir=tmpdir,
@@ -738,11 +806,12 @@ def main() -> None:
     if args.asr_preset in PRESET_DEFAULTS and args.asr_url == PRESET_DEFAULTS["groq"][0] and args.asr_preset != "groq":
         args.asr_url, args.asr_model = PRESET_DEFAULTS[args.asr_preset]
 
+    init_runtime_caches()
     server = ThreadingHTTPServer((args.host, args.port), make_handler(args))
-    yt_dlp_ok = bool(shutil.which("yt-dlp"))
-    ffmpeg_ok = bool(shutil.which("ffmpeg"))
-    curl_ok = bool(shutil.which("curl"))
-    detected_proxy = detect_proxy(args.proxy)
+    yt_dlp_ok = bool(resolve_binary("yt-dlp"))
+    ffmpeg_ok = bool(resolve_binary("ffmpeg"))
+    curl_ok = bool(resolve_binary("curl"))
+    detected_proxy = get_cached_proxy(args.proxy)
     print(f"Sublite Companion 已启动: http://{args.host}:{args.port}")
     print(
         f"  模式: {args.mode} | yt-dlp: {'✓' if yt_dlp_ok else '✗ 未安装'} | "

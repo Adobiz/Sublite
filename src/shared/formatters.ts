@@ -38,6 +38,22 @@ export function buildTimestampUrl(video: Pick<VideoContext, 'platform' | 'url'>,
   }
 }
 
+/** Format a timestamp as HH:mm for today, otherwise MM-DD HH:mm */
+export function formatShortTime(ts: number): string {
+  if (!ts) return '';
+  const d = new Date(ts);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (sameDay) {
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 /** Export cues as standard .srt file content */
 export function toSrt(cues: SubtitleCue[]): string {
   return cues
@@ -81,11 +97,25 @@ export function toMarkdown(
 
   lines.push('## 字幕全文');
   lines.push('');
+  let baseUrl: URL | null = null;
+  try {
+    baseUrl = new URL(video.url);
+  } catch {
+    baseUrl = null;
+  }
+  const hasQuery = !baseUrl && video.url.includes('?');
   for (const cue of cues) {
     const text = cue.text.trim();
     if (!text) continue;
     const ts = formatTimestamp(cue.start);
-    const link = buildTimestampUrl(video, cue.start);
+    const t = Math.max(0, Math.floor(cue.start));
+    let link: string;
+    if (baseUrl) {
+      baseUrl.searchParams.set('t', String(t));
+      link = baseUrl.toString();
+    } else {
+      link = `${video.url}${hasQuery ? '&' : '?'}t=${t}`;
+    }
     lines.push(`- [${ts}](${link}) ${text}`);
   }
   return lines.join('\n');

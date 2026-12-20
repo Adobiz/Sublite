@@ -51,16 +51,11 @@ export async function mirrorSaveTranscript(
     const now = Date.now();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction([STORE_TRANSCRIPTS, STORE_META], 'readwrite');
-      tx.objectStore(STORE_TRANSCRIPTS).put({ ...record, updatedAt: record.updatedAt || now });
-      tx.objectStore(STORE_META).put({ id: 'transcripts_state', updatedAt: now });
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-
-    // Best-effort LRU pruning
-    await new Promise<void>((resolve) => {
-      const tx = db.transaction(STORE_TRANSCRIPTS, 'readwrite');
       const store = tx.objectStore(STORE_TRANSCRIPTS);
+      store.put({ ...record, updatedAt: record.updatedAt || now });
+      tx.objectStore(STORE_META).put({ id: 'transcripts_state', updatedAt: now });
+
+      // Best-effort LRU pruning inside the same transaction
       const countReq = store.count();
       countReq.onsuccess = () => {
         const excess = countReq.result - maxEntries;
@@ -76,7 +71,7 @@ export async function mirrorSaveTranscript(
         };
       };
       tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
+      tx.onerror = () => reject(tx.error);
     });
   } catch {
     // Mirror is best-effort (e.g. private browsing restrictions)
@@ -179,14 +174,14 @@ async function readMirrorSnapshot(): Promise<MirrorSnapshot> {
   });
 }
 
-export interface SiteMirrorRestoreResult {
+interface SiteMirrorRestoreResult {
   restoredTranscripts: number;
   restoredSettings: boolean;
   restoredUsage: boolean;
 }
 
 /**
- * Runs once per platform after extension install/reinstall (or after a cache clear)
+ * Runs once per platform after extension install/reinstall (or after a cache/usage clear)
  * to restore locally mirrored transcripts, non-secret settings, and usage stats.
  * Fast-paths in <1ms on normal visits without opening page IndexedDB.
  */
@@ -202,70 +197,81 @@ export async function syncSiteMirrorOnVisit(platform: Platform): Promise<SiteMir
     const alreadyRestored = Boolean(meta.restoredPlatforms?.[platform]);
     const cacheClearedAt = meta.cacheClearedAt ?? 0;
     const usageClearedAt = meta.usageClearedAt ?? 0;
+    const platformCleared = meta.mirrorClearedPlatforms?.[platform];
+    const cacheClearPending = cacheClearedAt > (platformCleared?.cache ?? 0);
+    const usageClearPending = usageClearedAt > (platformCleared?.usage ?? 0);
 
-    // Fast path: already synced for this platform and no pending clear timestamp check needed
-    if (alreadyRestored && !cacheClearedAt && !usageClearedAt) {
+    // Fast path: already synced for this platform and all clear markers have been processed
+    if (alreadyRestored && !cacheClearPending && !usageClearPending) {
       return empty;
     }
 
     const snapshot = await readMirrorSnapshot();
 
-    // If user cleared cache more recently than this mirror was written, wipe stale mirror
-    if (cacheClearedAt > 0 && snapshot.transcriptsUpdatedAt > 0 && snapshot.transcriptsUpdatedAt <= cacheClearedAt) {
-      await mirrorClearTranscripts();
-      snapshot.records = [];
+    // If user cleared cache/usage more recently than this mirror was written, wipe stale mirror
+    const clearOps: Promise<void>[] = [];
+    if (cacheClearPending) {
+      if (snapshot.transcriptsUpdatedAt > 0 && snapshot.transcriptsUpdatedAt <= cacheClearedAt) {
+        clearOps.push(mirrorClearTranscripts());
+        snapshot.records = [];
+      }
+    }
+    if (usageClearPending) {
+      if (snapshot.usageUpdatedAt > 0 && snapshot.usageUpdatedAt <= usageClearedAt) {
+        clearOps.push(mirrorClearUsage());
+        snapshot.usage = undefined;
+      }
+    }
+    if (clearOps.length > 0) {
+      await Promise.all(clearOps);
     }
 
-    if (usageClearedAt > 0 && snapshot.usageUpdatedAt > 0 && snapshot.usageUpdatedAt <= usageClearedAt) {
-      await mirrorClearUsage();
-      snapshot.usage = undefined;
-    }
+    const clearedPatch =
+      cacheClearPending || usageClearPending
+        ? {
+            mirrorClearedPlatforms: {
+              [platform]: {
+                cache: Math.max(platformCleared?.cache ?? 0, cacheClearedAt),
+                usage: Math.max(platformCleared?.usage ?? 0, usageClearedAt),
+              },
+            },
+          }
+        : undefined;
 
     if (alreadyRestored) {
+      if (clearedPatch) {
+        await updateStorageMeta(clearedPatch);
+      }
       return empty;
     }
 
-    let restoredTranscripts = 0;
-    let restoredSettings = false;
-    let restoredUsage = false;
+    const [transcriptRes, settingsRes, usageRes] = await Promise.all([
+      snapshot.records.length > 0
+        ? chrome.runtime
+            .sendMessage({ type: 'CACHE_IMPORT_BULK', records: snapshot.records })
+            .catch(() => null)
+        : Promise.resolve(null),
+      snapshot.settings
+        ? chrome.runtime
+            .sendMessage({ type: 'RESTORE_MIRROR_SETTINGS', settings: snapshot.settings })
+            .catch(() => null)
+        : Promise.resolve(null),
+      snapshot.usage
+        ? chrome.runtime
+            .sendMessage({ type: 'USAGE_MERGE_MIRROR', usage: snapshot.usage })
+            .catch(() => null)
+        : Promise.resolve(null),
+    ]);
 
-    if (snapshot.records.length > 0) {
-      const res = await chrome.runtime
-        .sendMessage({
-          type: 'CACHE_IMPORT_BULK',
-          records: snapshot.records,
-        })
-        .catch(() => null);
-      if (res?.ok && typeof res.data?.imported === 'number') {
-        restoredTranscripts = res.data.imported;
-      }
-    }
-
-    if (snapshot.settings) {
-      const res = await chrome.runtime
-        .sendMessage({
-          type: 'RESTORE_MIRROR_SETTINGS',
-          settings: snapshot.settings,
-        })
-        .catch(() => null);
-      if (res?.ok && res.data === true) {
-        restoredSettings = true;
-      }
-    }
-
-    if (snapshot.usage) {
-      const res = await chrome.runtime
-        .sendMessage({
-          type: 'USAGE_MERGE_MIRROR',
-          usage: snapshot.usage,
-        })
-        .catch(() => null);
-      if (res?.ok && res.data === true) {
-        restoredUsage = true;
-      }
-    }
+    const restoredTranscripts =
+      transcriptRes?.ok && typeof transcriptRes.data?.imported === 'number'
+        ? transcriptRes.data.imported
+        : 0;
+    const restoredSettings = Boolean(settingsRes?.ok && settingsRes.data === true);
+    const restoredUsage = Boolean(usageRes?.ok && usageRes.data === true);
 
     await updateStorageMeta({
+      ...(clearedPatch ?? {}),
       restoredPlatforms: { [platform]: true },
     });
 
